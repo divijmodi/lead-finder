@@ -89,26 +89,72 @@ function fill(tpl, lead) {
 }
 
 // ---------- Scoring ----------
+// "Buy chance": an estimate (0–100%) of how likely a business is to pay for your service.
+// It adds up five things, each with a maximum:
+//   Need (25)    · do they lack what you sell?
+//   Budget (20)  · does this kind of business usually spend on marketing?
+//   Crowd (20)   · how busy/popular are they? (reviews, or what you saw on Maps)
+//   Rating (10)  · do they care about their reputation?
+//   Reach (20)   · can you contact them directly?
+//   + Established (5) · opening hours, full address, found by several sources
+// It is a guide for who to contact FIRST, not a guarantee.
+const BUDGET_HIGH = /dentist|clinic|doctor|hospital|physio|optician|veterinary|laboratory|real estate|lawyer|CA \/|accountant|architect|interior|hotel|jewel|car dealer|coaching|tuition|school|kindergarten|driving|gym|yoga|salon|beauty|spa|event venue|banquet|furniture|electronics|insurance/i;
+const BUDGET_LOW = /grocery|supermarket|stationery|books|printing|tailor|laundry|hardware|ice cream|sweet/i;
+
 function score(lead) {
-  const reasons = [];
-  let s = 0;
-  if (lead.brand || CHAIN_RE.test(lead.name)) return { s: 5, level: 'cold', reasons: ['Big chain: has its own marketing team'] };
-  const hasPhone = !!lead.phone, web = lead.website;
-  if (!web) { reasons.push('No website'); s += settings.target === 'noweb' ? 50 : 10; }
-  else if (SOCIAL_RE.test(web)) { reasons.push('Only a social/listing page'); s += settings.target === 'noweb' ? 35 : 10; }
-  else { reasons.push('Has a website'); s += settings.target === 'noweb' ? 0 : 20; if (/^http:\/\//i.test(web)) { reasons.push('no HTTPS'); s += 10; } }
-  if (hasPhone) { reasons.push('phone available'); s += 30; } else if (lead.email) { reasons.push('email only'); s += 15; } else reasons.push('no phone yet: click Add phone');
-  // Many reviews + no proper website = a busy business that can afford you.
-  if (lead.reviews >= 100) { reasons.push(`${lead.reviews} reviews: busy business`); s += 20; }
-  else if (lead.reviews >= 30) { reasons.push(`${lead.reviews} reviews`); s += 10; }
-  if (lead.rating != null && lead.rating < 3.5 && lead.reviews >= 10) { reasons.push(`low rating ${lead.rating}`); s += 5; }
-  if (lead.hours) s += 5;
-  if (lead.address) s += 5;
-  if (lead.social) s += 5;
-  const level = s >= 75 ? 'hot' : s >= 45 ? 'warm' : 'cold';
-  return { s, level, reasons };
+  const f = []; // factors: [points, max, text]
+  const add = (pts, max, text) => f.push([pts, max, text]);
+  if (lead.brand || CHAIN_RE.test(lead.name)) {
+    return { s: 5, level: 'cold', reasons: ['Big chain: has its own marketing team'], factors: [[5, 100, 'Big chain: has its own marketing team']], unknowns: [] };
+  }
+  const web = lead.website, noweb = settings.target === 'noweb';
+  const unknowns = [];
+
+  // 1. Need
+  if (!web) add(noweb ? 25 : 15, 25, 'No website');
+  else if (SOCIAL_RE.test(web)) add(noweb ? 20 : 15, 25, 'Only a social/listing page');
+  else if (/^http:\/\//i.test(web)) add(noweb ? 12 : 12, 25, 'Old website (no HTTPS)');
+  else add(noweb ? 4 : 12, 25, 'Already has a website');
+
+  // 2. Budget (by type of business)
+  const type = lead.type || '';
+  if (BUDGET_HIGH.test(type)) add(20, 20, 'Business type that usually spends on marketing');
+  else if (BUDGET_LOW.test(type)) add(6, 20, 'Low-margin business type');
+  else add(13, 20, 'Average budget for this type');
+
+  // 3. Crowd (reviews from Google, or what you saw yourself)
+  const rv = lead.reviews;
+  if (rv != null) {
+    const pts = rv >= 300 ? 20 : rv >= 150 ? 17 : rv >= 75 ? 14 : rv >= 30 ? 10 : rv >= 10 ? 6 : 3;
+    add(pts, 20, `${rv} reviews: ${rv >= 75 ? 'very busy' : rv >= 30 ? 'busy' : 'few customers online'}`);
+  } else if (lead.busy) {
+    add({ busy: 18, normal: 11, quiet: 4 }[lead.busy] ?? 8, 20, `You marked it as ${lead.busy}`);
+  } else { add(8, 20, 'Crowd unknown'); unknowns.push('reviews or how busy'); }
+
+  // 4. Rating
+  const rt = lead.rating;
+  if (rt != null) add(rt >= 4.5 ? 10 : rt >= 4 ? 8 : rt >= 3.5 ? 6 : 4, 10, `Rated ${rt}★${rt < 3.5 ? ' (may need help, but tighter budget)' : rt >= 4.5 ? ' (proud of its reputation)' : ''}`);
+  else { add(5, 10, 'Rating unknown'); unknowns.push('rating'); }
+
+  // 5. Reach
+  if (lead.phone) add(20, 20, 'Phone / WhatsApp available');
+  else if (lead.email) add(10, 20, 'Email only');
+  else add(0, 20, 'No phone yet: click Add phone');
+
+  // + Established
+  const est = (lead.hours ? 2 : 0) + (lead.address ? 1 : 0) + ((lead.sources || []).length >= 2 ? 2 : 0);
+  if (est) add(est, 5, 'Established listing');
+
+  const s = Math.min(100, Math.round(f.reduce((a, x) => a + x[0], 0)));
+  const level = s >= 70 ? 'hot' : s >= 50 ? 'warm' : 'cold';
+  // Short reasons for the table: the strongest positives and the biggest gaps.
+  const reasons = f.filter((x) => x[0] / x[1] >= 0.7 || x[0] / x[1] <= 0.3).map((x) => x[2]).slice(0, 4);
+  return { s, level, reasons, factors: f, unknowns };
 }
-const LEVEL_LABEL = { hot: '🔥 Hot', warm: 'Warm', cold: 'Low' };
+const LEVEL_LABEL = { hot: '🔥 High', warm: 'Medium', cold: 'Low' };
+function chanceBadge(l) {
+  return `<button class="badge ${l.level} chanceBtn" data-why="${esc(l.id)}" title="Why this score?">${LEVEL_LABEL[l.level]} · ${l.score}%</button>`;
+}
 
 // ---------- Search ----------
 async function geocode(q) {
@@ -337,7 +383,7 @@ function mergeLeads(lists) {
 function finalize(lead, center) {
   lead.dist = lead.lat != null ? Math.round(haversine(center.lat, center.lon, lead.lat, lead.lon)) : null;
   const sc = score(lead);
-  return { ...lead, score: sc.s, level: sc.level, reasons: sc.reasons };
+  return { ...lead, score: sc.s, level: sc.level, reasons: sc.reasons, factors: sc.factors, unknowns: sc.unknowns };
 }
 
 function haversine(a, b, c, d) {
@@ -437,7 +483,7 @@ function renderResults() {
   const hot = results.filter((r) => r.level === 'hot').length;
   $('resStat').textContent = `${list.length} shown · ${hot} hot · ${results.length} total`;
   const rows = list.map((l) => `<tr>
-      <td><span class="badge ${l.level}">${LEVEL_LABEL[l.level]}</span><div class="why">${esc(l.reasons.join(' · '))}</div></td>
+      <td>${chanceBadge(l)}<div class="why">${esc(l.reasons.join(' · '))}</div></td>
       <td><div class="name">${esc(l.name)}</div>${ratingLine(l)}<div class="addr">${esc(l.address || l.type)}</div>${l.hours ? `<div class="addr">🕒 ${esc(l.hours.slice(0, 90))}</div>` : ''}
         <div>${(l.sources || []).map((s) => `<span class="srcTag">${esc(s)}</span>`).join('')}</div></td>
       <td>${contactCell(l)}</td>
@@ -445,7 +491,7 @@ function renderResults() {
       <td>${actionLinks(l)}</td>
       <td>${leads[l.id] ? `<span class="badge has">Saved · ${esc(leads[l.id].status)}</span>` : `<button class="ghost" data-save="${esc(l.id)}">⭐ Save</button>`}</td>
     </tr>`).join('');
-  $('resTable').innerHTML = headCells([['score', 'Lead'], ['name', 'Business'], ['', 'Contact'], ['dist', 'Distance'], ['', 'Reach out'], ['', '']]) +
+  $('resTable').innerHTML = headCells([['score', 'Buy chance'], ['name', 'Business'], ['', 'Contact'], ['dist', 'Distance'], ['', 'Reach out'], ['', '']]) +
     (rows || '<tr><td colspan="6" class="empty">No leads match these filters.</td></tr>');
 }
 
@@ -471,7 +517,7 @@ function renderLeads() {
   const q = $('lSearch').value.toLowerCase(), st = $('lStatus').value, due = $('lDue').checked;
   const list = sortList(all.filter((l) => (!st || l.status === st) && (!due || isDue(l)) && (!q || (l.name + ' ' + l.notes + ' ' + l.address).toLowerCase().includes(q))));
   const rows = list.map((l) => `<tr>
-      <td><span class="badge ${l.level}">${LEVEL_LABEL[l.level]}</span>${isDue(l) ? '<div class="why" style="color:#dc2626;font-weight:700">⏰ Follow up</div>' : ''}</td>
+      <td>${chanceBadge(l)}${isDue(l) ? '<div class="why" style="color:#dc2626;font-weight:700">⏰ Follow up</div>' : ''}</td>
       <td><div class="name">${esc(l.name)}</div>${ratingLine(l)}<div class="addr">${esc(l.type)} · ${esc(l.address || l.city)}</div></td>
       <td>${contactCell(l)}</td>
       <td><select data-status="${esc(l.id)}">${STATUSES.map((s) => `<option ${s === l.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -480,7 +526,7 @@ function renderLeads() {
       <td>${actionLinks(l, isDue(l))}</td>
       <td><button class="ghost" data-del="${esc(l.id)}" title="Remove">🗑</button></td>
     </tr>`).join('');
-  $('leadTable').innerHTML = headCells([['score', 'Lead'], ['name', 'Business'], ['', 'Contact'], ['status', 'Status'], ['', 'Notes'], ['', 'Reach out'], ['', '']]) +
+  $('leadTable').innerHTML = headCells([['score', 'Buy chance'], ['name', 'Business'], ['', 'Contact'], ['status', 'Status'], ['', 'Notes'], ['', 'Reach out'], ['', '']]) +
     (rows || `<tr><td colspan="7" class="empty">${all.length ? 'No leads match.' : 'No saved leads yet. Search, then click ⭐ Save.'}</td></tr>`);
 }
 
@@ -591,7 +637,7 @@ $('saveSettings').onclick = () => {
   }
   store.set('settings', settings);
   showSourceHint();
-  results = results.map((l) => { const sc = score(l); return { ...l, score: sc.s, level: sc.level, reasons: sc.reasons }; });
+  results = results.map((l) => { const sc = score(l); return { ...l, score: sc.s, level: sc.level, reasons: sc.reasons, factors: sc.factors, unknowns: sc.unknowns }; });
   if (results.length) renderResults();
   $('savedMsg').textContent = '✅ Saved';
   setTimeout(() => ($('savedMsg').textContent = ''), 1500);

@@ -416,12 +416,27 @@ function openEditInfo(id) {
     <input id="eiEmail" type="email" placeholder="name@business.com" value="${esc(lead.email || '')}">
     <label for="eiWeb" style="margin-top:10px">Website or Instagram (optional)</label>
     <input id="eiWeb" placeholder="https://…" value="${esc(lead.website || '')}">
+    <h3 style="margin:18px 0 4px;font-size:15px">📊 Crowd &amp; rating <span class="muted small">(improves the buy chance; copy from Google Maps)</span></h3>
+    <div class="row">
+      <div style="flex:1"><label for="eiRating">Rating ★</label><input id="eiRating" type="number" min="1" max="5" step="0.1" placeholder="e.g. 4.3" value="${lead.rating ?? ''}"></div>
+      <div style="flex:1"><label for="eiReviews">No. of reviews</label><input id="eiReviews" type="number" min="0" step="1" placeholder="e.g. 250" value="${lead.reviews ?? ''}"></div>
+    </div>
+    <label for="eiBusy" style="margin-top:10px">How busy does it look? <span class="muted small">(photos, “Popular times”, or a visit)</span></label>
+    <select id="eiBusy">
+      <option value="">Don’t know</option>
+      <option value="busy" ${lead.busy === 'busy' ? 'selected' : ''}>Busy: lots of customers</option>
+      <option value="normal" ${lead.busy === 'normal' ? 'selected' : ''}>Normal</option>
+      <option value="quiet" ${lead.busy === 'quiet' ? 'selected' : ''}>Quiet: few customers</option>
+    </select>
     <div class="modalActions"><span style="flex:1"></span><button class="ghost" data-close>Cancel</button><button class="primary" id="eiSave">Save</button></div>`);
   m.querySelector('#eiSave').onclick = () => {
     const phone = m.querySelector('#eiPhone').value.trim();
     if (phone && phone.replace(/\D/g, '').length < 8) { toast('That phone number looks too short'); return; }
-    const patch = { phone, email: m.querySelector('#eiEmail').value.trim(), website: m.querySelector('#eiWeb').value.trim() };
-    const rescore = (l) => { Object.assign(l, patch); const sc = score(l); l.score = sc.s; l.level = sc.level; l.reasons = sc.reasons; };
+    const num = (id2, min, max) => { const v = m.querySelector(id2).value.trim(); if (v === '') return null; const n = +v; return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null; };
+    const patch = { phone, email: m.querySelector('#eiEmail').value.trim(), website: m.querySelector('#eiWeb').value.trim(),
+      rating: num('#eiRating', 1, 5), reviews: num('#eiReviews', 0, 1e6), busy: m.querySelector('#eiBusy').value };
+    if (patch.reviews != null) patch.reviews = Math.round(patch.reviews);
+    const rescore = (l) => { Object.assign(l, patch); Object.assign(l, rescored(l)); };
     const inResults = results.find((r) => r.id === id);
     if (inResults) rescore(inResults);
     saveLead(inResults || lead); // keep it in My leads so the number isn't lost
@@ -429,10 +444,50 @@ function openEditInfo(id) {
     persist();
     closeModal();
     $('view-leads').classList.contains('hidden') ? renderResults() : renderLeads();
-    toast(phone ? 'Saved. The WhatsApp button is ready.' : 'Saved', 'ok');
+    toast(`Saved. Buy chance is now ${leads[id].score}%`, 'ok');
   };
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-editinfo]');
   if (b) openEditInfo(b.dataset.editinfo);
 });
+
+// ---------- 8. Buy chance: breakdown window ----------
+function rescored(l) {
+  const sc = score(l);
+  return { score: sc.s, level: sc.level, reasons: sc.reasons, factors: sc.factors, unknowns: sc.unknowns };
+}
+
+function openWhy(id) {
+  const lead = leads[id] || results.find((r) => r.id === id);
+  if (!lead) return;
+  const sc = score(lead);
+  const rows = sc.factors.map(([pts, max, text]) => {
+    const pct = Math.round((pts / max) * 100);
+    const color = pct >= 70 ? '#16a34a' : pct >= 40 ? '#ea580c' : '#dc2626';
+    return `<div class="factor"><div class="fTop"><span>${esc(text)}</span><b>+${pts}<span class="muted"> / ${max}</span></b></div>
+      <div class="fBar"><i style="width:${pct}%;background:${color}"></i></div></div>`;
+  }).join('');
+  const tip = sc.level === 'hot' ? 'Contact these first. Good chance they’ll be interested.'
+    : sc.level === 'warm' ? 'Worth a try after your High leads.'
+    : 'Lower chance. Contact only if you have time.';
+  const m = openModal(`
+    <h2>${esc(lead.name)}</h2>
+    <div class="bigChance ch-${sc.level}">${sc.s}% <span>${LEVEL_LABEL[sc.level]} buy chance</span></div>
+    <p class="muted">${tip}</p>
+    ${rows}
+    ${sc.unknowns.length ? `<div class="hintBox">💡 This is a rough estimate because the <b>${esc(sc.unknowns.join(' and '))}</b> ${sc.unknowns.length > 1 ? 'are' : 'is'} unknown.
+      Check the business on <a href="${esc(lead.mapsUrl || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lead.name + ' ' + (lead.area || lead.city || '')))}" target="_blank" rel="noopener">Google Maps</a>
+      and add them for a better score. <button class="linkBtn" data-editinfo="${esc(id)}">Add details →</button></div>` : ''}
+    <p class="muted small" style="margin-top:12px">This is an estimate to help you decide who to contact first. Nobody can promise who will say yes.</p>
+    <div class="modalActions"><span style="flex:1"></span><button class="primary" data-close>Got it</button></div>`);
+  m.querySelector('[data-editinfo]')?.addEventListener('click', () => closeModal(), true);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-why]');
+  if (b) openWhy(b.dataset.why);
+});
+
+// Re-score saved leads with the current formula (older saves used the old Hot/Warm score).
+for (const l of Object.values(leads)) Object.assign(l, rescored(l));
+persist();

@@ -95,3 +95,12 @@ button.ghost.danger { color:#b91c1c; border-color:#fecaca; }
 .needcard { background:#fef3c7; color:#92400e; }
 button.addInfo { font-size:12px; padding:3px 8px; border:1px dashed #9ca3af; border-radius:6px; background:#fff; cursor:pointer; color:#374151; margin-top:2px; }
 button.addInfo:hover { border-color:var(--brand); color:var(--brand); }
+.chanceBtn { border:0; cursor:pointer; font-family:inherit; }
+.chanceBtn:hover { filter:brightness(1.1); text-decoration:underline; }
+.bigChance { font-size:38px; font-weight:800; margin:6px 0 2px; }
+.bigChance span { font-size:14px; font-weight:700; color:var(--mute); }
+.bigChance.ch-hot { color:#dc2626; } .bigChance.ch-warm { color:#ea580c; } .bigChance.ch-cold { color:#6b7280; }
+.factor { margin:10px 0; }
+.fTop { display:flex; justify-content:space-between; gap:10px; font-size:13px; }
+.fBar { height:7px; background:#f1f5f9; border-radius:999px; overflow:hidden; margin-top:4px; }
+.fBar i { display:block; height:100%; border-radius:999px; }

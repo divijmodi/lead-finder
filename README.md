@@ -10,7 +10,7 @@ No sign-up and no server: everything runs in the browser.
 ## Features
 
 - 🔎 Search any business type in any city (50+ built-in types, or type your own)
-- 🎯 Lead scoring: 🔥 Hot / Warm / Low, with reasons (no website, only Instagram, many reviews, big chain…)
+- 🎯 **Buy chance %** for every lead, based on need (no website), budget (type of business), crowd (reviews or how busy), rating and whether you can reach them, with a breakdown. You can add rating, reviews and "how busy" yourself from Google Maps for free
 - 🔗 4 data sources merged into one list: **OpenStreetMap** (no key) and **TomTom** (free key), both **no card needed**, plus optional **Google Places** and **HERE** (these ask for a card)
 - 📞 **Add phone** on any lead: paste a number you found on Google Maps and WhatsApp works, all free
 - 💬 One-click **WhatsApp / call / email** with a personal pitch template (`{name}`, `{area}`, `{service}`…)
