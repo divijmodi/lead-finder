@@ -130,3 +130,10 @@ button.addInfo:hover { border-color:var(--brand); color:var(--brand); }
 .stops li { margin:8px 0; }
 .stopName { font-weight:700; }
 .stopNum span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; color:#fff; font:700 12px system-ui,sans-serif; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+/* Current location */
+.nearMe { white-space:nowrap; flex:none; }
+.meDot span { display:block; width:18px; height:18px; border-radius:50%; background:#2563eb; border:3px solid #fff; box-shadow:0 0 0 2px rgba(37,99,235,.35), 0 1px 4px rgba(0,0,0,.4); }
+.locBtn { width:34px; height:34px; background:#fff; border:2px solid rgba(0,0,0,.2); border-radius:6px; cursor:pointer; font-size:16px; }
+.locBtn:hover { background:#f3f4f6; }
+#lNear.on { background:#2563eb; color:#fff; border-color:#2563eb; }
+.distMe { font-size:11px; font-weight:700; color:#2563eb; }

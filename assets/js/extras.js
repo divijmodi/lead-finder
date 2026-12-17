@@ -848,3 +848,175 @@ async function drawRouteOnMap() {
   b.onclick = openPlanner;
   $('exportLeads').insertAdjacentElement('beforebegin', b);
 })();
+
+// ---------- 11. Your current location ----------
+// "Near me" search, a live "you are here" dot on the maps, and nearest-to-me sorting.
+let myPos = null;          // latest { lat, lon, acc }
+let watchId = null;
+const nearMeFor = {};      // place text -> exact coordinates, so search uses your real position
+
+function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('Your browser can’t share its location.'));
+    navigator.geolocation.getCurrentPosition(
+      (p) => { myPos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; resolve(myPos); },
+      (err) => reject(new Error(err.code === 1
+        ? 'Location is blocked. Allow location for this site in your browser (🔒 icon in the address bar), then try again.'
+        : 'Couldn’t get your location. Turn on GPS/location and try again.')),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  });
+}
+
+// Turn coordinates into "Area, City" so pitches can say {area}.
+async function placeName(lat, lon) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=${lat}&lon=${lon}`, { headers: { Accept: 'application/json' } });
+    const a = (await r.json()).address || {};
+    const area = a.suburb || a.neighbourhood || a.quarter || a.city_district || a.village || '';
+    const city = a.city || a.town || a.county || a.state_district || '';
+    return [area, city].filter(Boolean).join(', ') || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  } catch { return `${lat.toFixed(4)}, ${lon.toFixed(4)}`; }
+}
+
+// Search uses the exact GPS point instead of looking the name up again.
+const baseGeocode = geocode;
+geocode = async function (q) {
+  const p = nearMeFor[q];
+  return p ? { lat: p.lat, lon: p.lon, label: '📍 your location, ' + q } : baseGeocode(q);
+};
+
+async function nearMe(btn) {
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '📍 Locating…';
+  try {
+    const p = await getPosition();
+    const name = await placeName(p.lat, p.lon);
+    nearMeFor[name] = p;
+    $('where').value = name;
+    if (!$('what').value.trim()) { toast('Now pick a business type, e.g. “cafe”.'); $('what').focus(); }
+    else await search();
+    startWatching();
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+(() => {
+  const where = $('where');
+  const wrap = document.createElement('div');
+  wrap.className = 'row';
+  where.replaceWith(wrap);
+  wrap.appendChild(where);
+  const b = document.createElement('button');
+  b.className = 'ghost nearMe';
+  b.type = 'button';
+  b.title = 'Search around where you are right now';
+  b.textContent = '📍 Near me';
+  b.onclick = () => nearMe(b);
+  wrap.appendChild(b);
+  // Typing a different place switches back to a normal search.
+  where.addEventListener('input', () => { for (const k in nearMeFor) if (k !== where.value) delete nearMeFor[k]; });
+})();
+
+// Live position: keep updating while the page is open, once you've allowed it.
+function startWatching() {
+  if (watchId != null || !navigator.geolocation) return;
+  watchId = navigator.geolocation.watchPosition((p) => {
+    myPos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+    updateMeOnMaps();
+    if ($('lNear')?.classList.contains('on')) renderLeads();
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
+  store.set('locOn', true);
+}
+
+function updateMeOnMaps() {
+  if (!myPos || !window.L) return;
+  for (const m of Object.values(maps)) {
+    if (!m.map) continue;
+    if (!m.me) {
+      m.meAcc = L.circle([myPos.lat, myPos.lon], { radius: myPos.acc || 30, color: '#2563eb', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(m.map);
+      m.me = L.marker([myPos.lat, myPos.lon], { icon: L.divIcon({ className: 'meDot', html: '<span></span>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 1000 })
+        .bindTooltip('You are here').addTo(m.map);
+    } else {
+      m.me.setLatLng([myPos.lat, myPos.lon]);
+      m.meAcc.setLatLng([myPos.lat, myPos.lon]).setRadius(myPos.acc || 30);
+    }
+  }
+}
+
+// "Center on me" button on each map.
+function addLocateControl(m) {
+  if (m.locCtl || !m.map) return;
+  const Ctl = L.Control.extend({
+    onAdd() {
+      const b = L.DomUtil.create('button', 'locBtn');
+      b.title = 'Show my location';
+      b.innerHTML = '📍';
+      L.DomEvent.disableClickPropagation(b);
+      b.onclick = async () => {
+        try { await getPosition(); startWatching(); updateMeOnMaps(); m.map.setView([myPos.lat, myPos.lon], Math.max(m.map.getZoom(), 15)); }
+        catch (e) { toast(e.message); }
+      };
+      return b;
+    },
+  });
+  m.locCtl = new Ctl({ position: 'topleft' }).addTo(m.map);
+}
+
+// Hook into map drawing so every map gets the button and the dot.
+const baseDrawMap = drawMap;
+drawMap = async function (v, fit) {
+  await baseDrawMap(v, fit);
+  const m = maps[v];
+  if (m && m.map) { addLocateControl(m); m.me = m.me && m.map.hasLayer(m.me) ? m.me : null; updateMeOnMaps(); }
+};
+
+// Distance from you, shown in popups and used for "Nearest to me" sorting.
+const basePopup = popupHtml;
+popupHtml = function (l) {
+  const html = basePopup(l);
+  if (!myPos || l.lat == null) return html;
+  const d = haversine(myPos.lat, myPos.lon, l.lat, l.lon);
+  return html.replace('<div class="popName">', `<div class="muted small">📍 ${km(d)} from you</div><div class="popName">`);
+};
+
+(() => {
+  const b = document.createElement('button');
+  b.className = 'ghost';
+  b.id = 'lNear';
+  b.type = 'button';
+  b.textContent = '📍 Nearest to me';
+  b.title = 'Sort saved leads by distance from where you are now';
+  b.onclick = async () => {
+    if (b.classList.contains('on')) { b.classList.remove('on'); sortBy = { key: 'score', dir: -1 }; renderLeads(); return; }
+    try { if (!myPos) await getPosition(); startWatching(); b.classList.add('on'); renderLeads(); toast('Sorted by distance from you'); }
+    catch (e) { toast(e.message); }
+  };
+  $('lDue').closest('label').insertAdjacentElement('afterend', b);
+})();
+
+const baseRenderLeads2 = renderLeads;
+renderLeads = function () {
+  if ($('lNear')?.classList.contains('on') && myPos) {
+    for (const l of Object.values(leads)) l.distMe = l.lat != null ? Math.round(haversine(myPos.lat, myPos.lon, l.lat, l.lon)) : 1e9;
+    sortBy = { key: 'distMe', dir: 1 };
+  }
+  baseRenderLeads2();
+  // Show "x km away" under each lead's name while sorting by distance.
+  if ($('lNear')?.classList.contains('on') && myPos) {
+    document.querySelectorAll('#leadTable [data-status]').forEach((sel) => {
+      const l = leads[sel.dataset.status];
+      const nameCell = sel.closest('tr')?.children[1];
+      if (l && nameCell && l.distMe < 1e9 && !nameCell.querySelector('.distMe')) nameCell.insertAdjacentHTML('afterbegin', `<div class="distMe">📍 ${km(l.distMe)} away</div>`);
+    });
+  }
+};
+
+// If you allowed location before, keep the live dot going (no new prompt).
+if (store.get('locOn', false) && navigator.permissions) {
+  navigator.permissions.query({ name: 'geolocation' }).then((s) => { if (s.state === 'granted') startWatching(); }).catch(() => {});
+}
