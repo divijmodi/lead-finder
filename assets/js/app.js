@@ -134,7 +134,7 @@ async function overpass(query) {
           const json = JSON.parse(text);
           if (!json.remark || json.elements?.length) return json;
           lastErr = new Error('Map server: ' + json.remark);
-        } else lastErr = new Error('Map server busy (' + r.status + '). Retrying…');
+        } else lastErr = new Error(r.ok ? 'server busy' : 'server error ' + r.status);
       } catch (e) { lastErr = e; }
       status(`Map server busy, trying another one…`);
       await sleep(1000);
@@ -371,7 +371,9 @@ async function search() {
     results = mergeLeads(lists).map((l) => finalize(l, place));
     const msg = results.length
       ? `Found ${results.length} businesses near ${place.label.split(',').slice(0, 3).join(',')} (${report.join(' · ')}).`
-      : `No ${cat.label} found here. Try a bigger radius, a nearby area, or turn on more sources in Pitch & settings.`;
+      : !report.length
+        ? 'Couldn’t reach the map servers right now. The free servers are shared and sometimes busy, so please try again in a minute.'
+        : `No ${cat.label} found here. Try a bigger radius, a nearby area, or turn on more sources in Pitch & settings.`;
     $('status').innerHTML = esc(msg) + (errors.length ? `<br><span class="err">${esc(errors.join(' | '))}</span>` : '');
     $('results').classList.toggle('hidden', !results.length);
     renderResults();
