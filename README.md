@@ -15,6 +15,7 @@ No sign-up and no server: everything runs in the browser.
 - 📞 **Add phone** on any lead: paste a number you found on Google Maps and WhatsApp works, all free
 - 💬 One-click **WhatsApp / call / email** with a personal pitch template (`{name}`, `{area}`, `{service}`…)
 - 🗺️ **Map view**: every lead as a pin coloured by buy chance, with WhatsApp and details in the popup
+- 🚶 **Plan visits by area**: pick areas, get stops in the shortest order split into days, open each day in Google Maps, copy or print the plan, mark stops visited
 - 📋 Mini CRM: statuses, notes, follow-up reminders, pipeline counts
 - 🔑 Guided API key setup inside the app, with a **Test key** button that explains how to fix common errors
 - 👋 First-run setup: your name, service, portfolio link and pitch language

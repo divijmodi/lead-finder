@@ -117,3 +117,16 @@ button.addInfo:hover { border-color:var(--brand); color:var(--brand); }
 .pop .acts { margin-top:4px; }
 .leaflet-popup-content { margin:12px 14px; }
 @media (max-width: 700px) { .map { height:60vh; } }
+/* Visit planner */
+.areaList { max-height:260px; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+.areaRow { display:flex !important; gap:10px; align-items:center; padding:9px 12px; border-top:1px solid var(--line); margin:0 !important; color:var(--ink) !important; font-weight:500 !important; font-size:14px !important; cursor:pointer; }
+.areaRow:first-child { border-top:0; }
+.areaRow input { width:auto; }
+.areaName { flex:1; font-weight:600; }
+.dayCard { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:10px 0; }
+.dayHead { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.btnLink { font-size:12px; font-weight:700; color:#fff !important; background:var(--brand); padding:5px 10px; border-radius:7px; text-decoration:none; }
+.stops { margin:8px 0 0; padding-left:22px; }
+.stops li { margin:8px 0; }
+.stopName { font-weight:700; }
+.stopNum span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; color:#fff; font:700 12px system-ui,sans-serif; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }

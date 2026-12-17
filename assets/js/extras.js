@@ -621,3 +621,230 @@ renderLeads = function () { baseRenderLeads(); drawMap('leads', false); };
 document.querySelector('header nav').addEventListener('click', (e) => {
   if (e.target.closest('[data-view="leads"]')) setTimeout(() => drawMap('leads', true), 60);
 });
+
+// ---------- 10. Plan visits by area ----------
+// Groups saved leads by area, orders the stops with a "nearest next stop" route,
+// splits them into days, and opens each day in Google Maps.
+const areaOf = (l) => (l.area || l.city || 'Unknown area').trim() || 'Unknown area';
+let routeData = null;
+
+function openPlanner() {
+  const all = Object.values(leads).filter((l) => !['Won', 'Lost'].includes(l.status));
+  if (!all.length) { toast('Save some leads first (⭐ Save), then plan your visits.'); return; }
+  const groups = {};
+  for (const l of all) (groups[areaOf(l)] ||= []).push(l);
+  const areas = Object.entries(groups).sort((a, b) => b[1].length - a[1].length);
+  const avg = (ls) => Math.round(ls.reduce((s, l) => s + (l.score || 0), 0) / ls.length);
+  const saved = store.get('planPrefs', { minChance: 50, perDay: 8, mode: 'driving', start: 'first' });
+
+  const m = openModal(`
+    <h2>🚶 Plan visits by area</h2>
+    <p class="muted">Pick the areas you want to cover. Lead Finder puts the stops in the shortest order and splits them into days.</p>
+    <div class="areaList">${areas.map(([a, ls]) => `
+      <label class="areaRow"><input type="checkbox" data-area="${esc(a)}" checked>
+        <span class="areaName">${esc(a)}</span>
+        <span class="muted small">${ls.length} lead${ls.length > 1 ? 's' : ''} · avg ${avg(ls)}%</span></label>`).join('')}</div>
+    <div class="row" style="margin-top:12px">
+      <div style="flex:1"><label for="plMin">Only leads with buy chance of at least</label>
+        <select id="plMin"><option value="0">Any</option><option value="50">50% (Medium+)</option><option value="70">70% (High only)</option></select></div>
+      <div style="flex:1"><label for="plPer">Stops per day</label>
+        <select id="plPer">${[4, 6, 8, 10, 12, 15].map((n) => `<option>${n}</option>`).join('')}</select></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div style="flex:1"><label for="plStart">Start from</label>
+        <select id="plStart"><option value="first">The highest-chance lead</option><option value="me">My current location</option>${lastSearch ? '<option value="search">My last search centre</option>' : ''}</select></div>
+      <div style="flex:1"><label for="plMode">Travel by</label>
+        <select id="plMode"><option value="driving">🛵 Bike / car</option><option value="walking">🚶 Walking</option><option value="transit">🚌 Public transport</option></select></div>
+    </div>
+    <label class="checkRow"><input type="checkbox" id="plSkipDone" checked> Skip leads I already contacted in the last 7 days</label>
+    <div class="modalActions"><span class="muted small" id="plCount"></span><span style="flex:1"></span><button class="ghost" data-close>Cancel</button><button class="primary" id="plGo">Plan my route →</button></div>`, { wide: true });
+
+  m.querySelector('#plMin').value = saved.minChance;
+  m.querySelector('#plPer').value = saved.perDay;
+  m.querySelector('#plMode').value = saved.mode;
+  if ([...m.querySelector('#plStart').options].some((o) => o.value === saved.start)) m.querySelector('#plStart').value = saved.start;
+
+  const pick = () => {
+    const chosen = new Set([...m.querySelectorAll('[data-area]:checked')].map((c) => c.dataset.area));
+    const min = +m.querySelector('#plMin').value;
+    const skip = m.querySelector('#plSkipDone').checked;
+    return all.filter((l) => chosen.has(areaOf(l)) && (l.score || 0) >= min &&
+      !(skip && l.contactedAt && Date.now() - l.contactedAt < 7 * DAY));
+  };
+  const update = () => {
+    const ls = pick();
+    const noLoc = ls.filter((l) => l.lat == null).length;
+    m.querySelector('#plCount').textContent = `${ls.length - noLoc} stops${noLoc ? ` (${noLoc} skipped: no location)` : ''}`;
+  };
+  m.addEventListener('change', update);
+  update();
+
+  m.querySelector('#plGo').onclick = async () => {
+    const prefs = { minChance: +m.querySelector('#plMin').value, perDay: +m.querySelector('#plPer').value, mode: m.querySelector('#plMode').value, start: m.querySelector('#plStart').value };
+    store.set('planPrefs', prefs);
+    const stops = pick().filter((l) => l.lat != null && l.lon != null);
+    if (!stops.length) { toast('No leads with a location match these settings.'); return; }
+    let start = null;
+    if (prefs.start === 'me') {
+      m.querySelector('#plGo').textContent = 'Getting your location…';
+      start = await new Promise((res) => navigator.geolocation
+        ? navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lon: p.coords.longitude, name: 'My location' }), () => res(null), { timeout: 8000 })
+        : res(null));
+      if (!start) toast('Couldn’t get your location; starting from the best lead instead.');
+    } else if (prefs.start === 'search' && lastSearch) start = { lat: lastSearch.lat, lon: lastSearch.lon, name: 'Search centre' };
+    routeData = buildRoute(stops, start, prefs);
+    showRoute();
+  };
+}
+
+function buildRoute(stops, start, prefs) {
+  const left = [...stops];
+  let cur = start;
+  if (!cur) { // begin at the highest-chance lead
+    left.sort((a, b) => (b.score || 0) - (a.score || 0));
+    const first = left.shift();
+    cur = first;
+    var ordered = [first];
+  } else var ordered = [];
+  // Nearest next stop each time: simple and good for city visits.
+  while (left.length) {
+    let bi = 0, bd = Infinity;
+    for (let i = 0; i < left.length; i++) {
+      const d = haversine(cur.lat, cur.lon, left[i].lat, left[i].lon);
+      if (d < bd) { bd = d; bi = i; }
+    }
+    cur = left.splice(bi, 1)[0];
+    ordered.push(cur);
+  }
+  // Split into days, keeping an area together: start a new day when the day is full,
+  // or when the next stop is in a different area and the day is already at least half full.
+  const days = [];
+  let day = [];
+  for (let i = 0; i < ordered.length; i++) {
+    day.push(ordered[i]);
+    const next = ordered[i + 1];
+    const full = day.length >= prefs.perDay;
+    const areaChange = next && areaOf(next) !== areaOf(ordered[i]) && day.length >= Math.ceil(prefs.perDay / 2);
+    if (full || areaChange || !next) { days.push(day); day = []; }
+  }
+  return { start, days, mode: prefs.mode };
+}
+
+const km = (m) => (m / 1000).toFixed(1) + ' km';
+function dayDistance(day, start) {
+  let d = 0, prev = start || day[0];
+  for (const s of day) { d += haversine(prev.lat, prev.lon, s.lat, s.lon); prev = s; }
+  return d;
+}
+
+function gmapsUrl(day, start, mode) {
+  // Google Maps allows up to 9 stops in between; longer days are opened in parts.
+  const pts = (start ? [start, ...day] : day).map((p) => `${p.lat},${p.lon}`);
+  const origin = pts[0], dest = pts[pts.length - 1], way = pts.slice(1, -1).slice(0, 9);
+  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${way.length ? '&waypoints=' + encodeURIComponent(way.join('|')) : ''}&travelmode=${mode}`;
+}
+
+function planText() {
+  const { days, start } = routeData;
+  return days.map((day, i) => {
+    let prev = start || null;
+    const lines = day.map((s, j) => {
+      const leg = prev ? ` (${km(haversine(prev.lat, prev.lon, s.lat, s.lon))})` : '';
+      prev = s;
+      return `${j + 1}. ${s.name}${leg}${s.phone ? ' · ' + s.phone : ''}\n   ${s.address || areaOf(s)}`;
+    });
+    return `📅 Day ${i + 1}: ${day.length} stops, about ${km(dayDistance(day, start))}\n${lines.join('\n')}\nRoute: ${gmapsUrl(day, start, routeData.mode)}`;
+  }).join('\n\n');
+}
+
+function showRoute() {
+  const { days, start, mode } = routeData;
+  const total = days.reduce((s, d) => s + d.length, 0);
+  const m = openModal(`
+    <h2>🗺️ Your visit plan</h2>
+    <p class="muted">${total} stops in ${days.length} day${days.length > 1 ? 's' : ''}${start ? `, starting from ${esc(start.name)}` : ', starting at your best lead'}. Distances are straight-line estimates.</p>
+    ${days.map((day, i) => `
+      <div class="dayCard">
+        <div class="dayHead"><b>Day ${i + 1}</b> <span class="muted small">${day.length} stops · ~${km(dayDistance(day, start))}</span>
+          <span style="flex:1"></span>
+          <a class="btnLink" href="${gmapsUrl(day, start, mode)}" target="_blank" rel="noopener">Open in Google Maps ↗</a></div>
+        ${day.length > 10 ? '<div class="muted small">Google Maps shows the first 10 stops of this day; open the rest from the map pins.</div>' : ''}
+        <ol class="stops">${day.map((s) => `
+          <li><span class="stopName">${esc(s.name)}</span> <span class="badge ${s.level}" style="font-size:10px">${s.score}%</span>
+            <div class="addr">${esc(s.address || areaOf(s))}${s.phone ? ' · 📞 ' + esc(s.phone) : ''}</div>
+            <div class="acts" style="margin-top:3px">
+              <a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=${mode}" target="_blank" rel="noopener">Directions</a>
+              ${s.phone ? `<a href="tel:+${phoneDigits(s.phone)}">Call</a>` : ''}
+              <button data-visited="${esc(s.id)}">${leads[s.id]?.notes?.includes('Visited') ? '✅ Visited' : 'Mark visited'}</button>
+            </div></li>`).join('')}</ol>
+      </div>`).join('')}
+    <div class="modalActions">
+      <button class="ghost" id="rtCopy">📋 Copy plan</button>
+      <button class="ghost" id="rtPrint">🖨️ Print</button>
+      <span style="flex:1"></span>
+      <button class="ghost" id="rtBack">← Change</button>
+      <button class="primary" id="rtMap">Show on map</button>
+    </div>`, { wide: true });
+
+  m.querySelector('#rtCopy').onclick = async () => { await navigator.clipboard.writeText(planText()).catch(() => {}); toast('Plan copied. Paste it in WhatsApp or Notes.', 'ok'); };
+  m.querySelector('#rtPrint').onclick = printPlan;
+  m.querySelector('#rtBack').onclick = openPlanner;
+  m.querySelector('#rtMap').onclick = async () => { closeModal(); await drawRouteOnMap(); };
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-visited]');
+  if (!b) return;
+  const l = leads[b.dataset.visited];
+  if (!l) return;
+  const stamp = `Visited ${new Date().toLocaleDateString()}`;
+  if (!l.notes.includes('Visited')) l.notes = (l.notes ? l.notes + ' · ' : '') + stamp;
+  if (l.status === 'New') l.status = 'Contacted';
+  l.contactedAt = Date.now();
+  l.history.push({ at: Date.now(), what: 'Visited' });
+  persist();
+  b.textContent = '✅ Visited';
+});
+
+function printPlan() {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Allow pop-ups to print the plan'); return; }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Visit plan</title>
+    <style>body{font:14px/1.5 system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px}h1{font-size:20px}pre{white-space:pre-wrap;font:inherit}</style></head>
+    <body><h1>🎯 Lead Finder: visit plan</h1><pre>${esc(planText())}</pre><script>print()<\/script></body></html>`);
+  w.document.close();
+}
+
+async function drawRouteOnMap() {
+  document.querySelector('header nav [data-view="leads"]').click();
+  const toggle = document.querySelector('#view-leads .seg');
+  await setMode('leads', 'map', toggle);
+  const mp = maps.leads;
+  if (!mp.map) return;
+  mp.routeLayer?.remove();
+  mp.routeLayer = L.layerGroup().addTo(mp.map);
+  const colors = ['#4f46e5', '#0891b2', '#16a34a', '#c026d3', '#ea580c', '#0f766e'];
+  const all = [];
+  routeData.days.forEach((day, di) => {
+    const pts = (routeData.start ? [routeData.start, ...day] : day).map((p) => [p.lat, p.lon]);
+    all.push(...pts);
+    L.polyline(pts, { color: colors[di % colors.length], weight: 4, opacity: 0.8, dashArray: '8 6' }).bindTooltip(`Day ${di + 1}`).addTo(mp.routeLayer);
+    day.forEach((s, si) => {
+      L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'stopNum', html: `<span style="background:${colors[di % colors.length]}">${si + 1}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) })
+        .bindTooltip(`Day ${di + 1}, stop ${si + 1}: ${s.name}`).addTo(mp.routeLayer);
+    });
+  });
+  if (routeData.start) L.marker([routeData.start.lat, routeData.start.lon], { icon: L.divIcon({ className: 'stopNum', html: '<span style="background:#111827">▶</span>', iconSize: [24, 24], iconAnchor: [12, 12] }) }).bindTooltip(routeData.start.name).addTo(mp.routeLayer);
+  mp.map.fitBounds(all, { padding: [30, 30], maxZoom: 16 });
+  toast('Numbers show the visiting order; each day has its own colour.');
+}
+
+// Button in My leads.
+(() => {
+  const b = document.createElement('button');
+  b.className = 'primary small';
+  b.id = 'planBtn';
+  b.textContent = '🚶 Plan visits';
+  b.onclick = openPlanner;
+  $('exportLeads').insertAdjacentElement('beforebegin', b);
+})();

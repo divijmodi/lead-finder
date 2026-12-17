@@ -1,6 +1,6 @@
 // Lead Finder service worker: makes the app installable and lets it open offline.
 // Network first, so you always get the latest version when online.
-const CACHE = 'lead-finder-v7';
+const CACHE = 'lead-finder-v8';
 const SHELL = ['./', 'index.html', 'app.html', 'keys.html', 'assets/css/app.css', 'assets/css/site.css', 'assets/js/app.js', 'assets/js/extras.js', 'assets/favicon.svg'];
 
 self.addEventListener('install', (e) => {
