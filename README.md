@@ -14,6 +14,12 @@ No sign-up and no server: everything runs in the browser.
 - 🔗 4 data sources merged into one list: **OpenStreetMap** (free, no key), **Google Places**, **HERE**, **TomTom** (free tiers with your own key)
 - 💬 One-click **WhatsApp / call / email** with a personal pitch template (`{name}`, `{area}`, `{service}`…)
 - 📋 Mini CRM: statuses, notes, follow-up reminders, pipeline counts
+- 🔑 Guided API key setup inside the app, with a **Test key** button that explains how to fix common errors
+- 👋 First-run setup: your name, service, portfolio link and pitch language
+- 🌐 Pitch templates in **English, हिंदी and ગુજરાતી**
+- ✏️ Preview and edit every pitch before it opens in WhatsApp or email
+- 🕘 Recent searches, one click to repeat
+- 📱 Installable on phones and desktops (PWA), and the app opens offline
 - ⬇ Export CSV · 💾 backup & restore
 - 🔒 Private: leads, notes and API keys are stored only in the user's browser
 
@@ -27,7 +33,9 @@ keys.html           Help page + how to get free API keys
 assets/
   css/site.css      Styles for landing, help and 404 pages
   css/app.css       Styles for the app
-  js/app.js         All app logic (search, scoring, CRM)
+  js/app.js         Core app: search, scoring, CRM
+  js/extras.js      Key setup wizard, onboarding, pitch preview, recent searches
+manifest.webmanifest + sw.js   Makes the app installable / offline
   favicon.svg       Icon
 .nojekyll           Tells GitHub Pages to serve files as they are
 ```

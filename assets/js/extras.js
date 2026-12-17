@@ -1,0 +1,400 @@
+/* =========================================================
+   Lead Finder extras (loaded after app.js):
+   - Guided API key setup with a "Test key" button
+   - First-run setup (name, service, link, pitch language)
+   - Pitch templates in English, Hindi and Gujarati
+   - Preview/edit the pitch before sending
+   - Recent searches
+   - Toasts, and a hint banner when only free data is used
+   ========================================================= */
+
+// ---------- Small UI helpers ----------
+function toast(msg, kind = '') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + kind;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3200);
+}
+
+function openModal(html, { wide = false, onClose } = {}) {
+  closeModal();
+  const bg = document.createElement('div');
+  bg.className = 'modalBg';
+  bg.id = 'modalBg';
+  bg.innerHTML = `<div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true"><button class="modalX" data-close aria-label="Close">×</button>${html}</div>`;
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) { closeModal(); onClose && onClose(); } });
+  document.body.appendChild(bg);
+  const first = bg.querySelector('input, textarea, select');
+  if (first) setTimeout(() => first.focus(), 50);
+  return bg.querySelector('.modal');
+}
+function closeModal() { document.getElementById('modalBg')?.remove(); }
+document.addEventListener('keydown', (e) => e.key === 'Escape' && closeModal());
+
+function saveSettingsNow() {
+  store.set('settings', settings);
+  loadSettingsForm();
+  showSourceHint();
+  renderKeyBanner();
+}
+
+// ---------- 1. API key setup wizard ----------
+const KEY_GUIDES = {
+  google: {
+    name: 'Google Places',
+    field: 'keyGoogle', toggle: 'srcGoogle',
+    why: 'Best data for Indian cities: phone numbers, websites, ratings and review counts. Google gives free monthly usage.',
+    steps: () => `
+      <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Create a Google Cloud project</a> (any name, e.g. “Lead Finder”).</li>
+      <li><a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noopener">Enable “Places API (New)”</a> and click <b>Enable</b>.</li>
+      <li><a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Add billing</a>. Google requires a card even for free usage.</li>
+      <li><b>Protect yourself:</b> <a href="https://console.cloud.google.com/billing/budgets" target="_blank" rel="noopener">create a budget alert</a> (e.g. ₹100) and lower the daily quota in <a href="https://console.cloud.google.com/apis/api/places.googleapis.com/quotas" target="_blank" rel="noopener">Quotas</a> (e.g. 100/day).</li>
+      <li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> → <b>Create credentials → API key</b>. Copy it (starts with <code>AIza</code>).</li>
+      <li>Click the key → <b>API restrictions:</b> Places API (New). <b>Website restrictions:</b> add
+        <code id="originCode">${esc(location.origin)}/*</code> <button class="mini" data-copytext="${esc(location.origin)}/*">Copy</button></li>`,
+    async test(key) {
+      const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id' },
+        body: JSON.stringify({ textQuery: 'cafe in Mumbai', pageSize: 1 }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return { ok: true };
+      const m = j.error?.message || 'Error ' + r.status;
+      let hint = '';
+      if (/not been used|disabled|SERVICE_DISABLED/i.test(m + JSON.stringify(j))) hint = 'Enable “Places API (New)” (step 2) and wait 2–3 minutes.';
+      else if (/referer|referrer/i.test(m)) hint = `Add ${location.origin}/* to the key’s website restrictions (step 6).`;
+      else if (/billing/i.test(m)) hint = 'Billing isn’t set up on this project yet (step 3).';
+      else if (/API key not valid|API_KEY_INVALID/i.test(m)) hint = 'The key is wrong. Copy it again from Credentials.';
+      else if (/blocked|API_KEY_SERVICE_BLOCKED/i.test(m)) hint = 'The key’s API restrictions don’t include Places API (New).';
+      return { ok: false, msg: m, hint };
+    },
+  },
+  here: {
+    name: 'HERE',
+    field: 'keyHere', toggle: 'srcHere',
+    why: 'Adds phone numbers, websites and emails. Free monthly tier.',
+    steps: () => `
+      <li><a href="https://platform.here.com/sign-up" target="_blank" rel="noopener">Create a free HERE account</a>.</li>
+      <li>Open <a href="https://platform.here.com/admin/apps" target="_blank" rel="noopener">Access Manager → Apps</a> and click <b>Register new app</b>.</li>
+      <li>In the app, go to <b>Credentials → API Keys → Create API key</b> and copy it.</li>
+      <li>Optional: set usage alerts in your HERE account’s billing settings.</li>`,
+    async test(key) {
+      const r = await fetch(`https://discover.search.hereapi.com/v1/discover?at=19.076,72.877&q=cafe&limit=1&apiKey=${encodeURIComponent(key)}`);
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return { ok: true };
+      return { ok: false, msg: j.title || j.error_description || 'Error ' + r.status, hint: r.status === 401 || r.status === 403 ? 'Check the key was copied fully and the app is active.' : '' };
+    },
+  },
+  tomtom: {
+    name: 'TomTom',
+    field: 'keyTomtom', toggle: 'srcTomtom',
+    why: 'Adds phone numbers and websites. Free daily requests, no card needed.',
+    steps: () => `
+      <li><a href="https://developer.tomtom.com/user/register" target="_blank" rel="noopener">Register for a free TomTom developer account</a>.</li>
+      <li>Open your <a href="https://developer.tomtom.com/user/me/apps" target="_blank" rel="noopener">dashboard → Keys</a>. A key is usually created for you; otherwise create one.</li>
+      <li>Make sure the key has the <b>Search API</b> enabled, then copy it.</li>`,
+    async test(key) {
+      const r = await fetch(`https://api.tomtom.com/search/2/search/cafe.json?key=${encodeURIComponent(key)}&lat=19.076&lon=72.877&limit=1`);
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return { ok: true };
+      return { ok: false, msg: j.errorText || j.detailedError?.message || 'Error ' + r.status, hint: r.status === 403 ? 'Make sure the Search API is enabled for this key.' : '' };
+    },
+  },
+};
+
+function openKeyWizard(id) {
+  const g = KEY_GUIDES[id];
+  const m = openModal(`
+    <h2>Connect ${esc(g.name)}</h2>
+    <p class="muted">${esc(g.why)}</p>
+    <ol class="steps">${g.steps()}</ol>
+    <label for="wizKey">Paste your ${esc(g.name)} API key</label>
+    <div class="row">
+      <input id="wizKey" type="password" autocomplete="off" value="${esc(settings[g.field] || '')}" placeholder="API key">
+      <button class="ghost" id="wizShow" type="button">Show</button>
+    </div>
+    <div id="wizResult" class="wizResult"></div>
+    <div class="modalActions">
+      ${settings[g.field] ? '<button class="ghost danger" id="wizRemove">Remove key</button>' : ''}
+      <span style="flex:1"></span>
+      <button class="ghost" data-close>Cancel</button>
+      <button class="primary" id="wizTest">Test &amp; save</button>
+    </div>
+    <p class="muted small">🔒 The key is saved only in this browser and sent only to ${esc(g.name)}.</p>`, { wide: true });
+
+  m.querySelector('#wizShow').onclick = (e) => {
+    const inp = m.querySelector('#wizKey');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+    e.target.textContent = inp.type === 'password' ? 'Show' : 'Hide';
+  };
+  m.querySelector('#wizRemove')?.addEventListener('click', () => {
+    settings[g.field] = '';
+    settings[g.toggle] = false;
+    saveSettingsNow();
+    closeModal();
+    toast(`${g.name} key removed`);
+  });
+  m.querySelector('#wizTest').onclick = async () => {
+    const key = m.querySelector('#wizKey').value.trim();
+    const out = m.querySelector('#wizResult');
+    if (!key) { out.innerHTML = '<span class="err">Paste a key first.</span>'; return; }
+    const btn = m.querySelector('#wizTest');
+    btn.disabled = true;
+    btn.textContent = 'Testing…';
+    out.innerHTML = '<span class="muted">Checking the key with ' + esc(g.name) + '…</span>';
+    let res;
+    try { res = await g.test(key); } catch (e) { res = { ok: false, msg: e.message || String(e), hint: 'Check your internet connection, or try again in a minute.' }; }
+    btn.disabled = false;
+    btn.textContent = 'Test & save';
+    if (res.ok) {
+      settings[g.field] = key;
+      settings[g.toggle] = true;
+      saveSettingsNow();
+      out.innerHTML = `<span class="okText">✅ It works! ${esc(g.name)} is now switched on.</span>`;
+      toast(`${g.name} connected ✅`, 'ok');
+      setTimeout(closeModal, 1200);
+    } else {
+      out.innerHTML = `<span class="err">❌ ${esc(res.msg)}</span>${res.hint ? `<div class="hintBox">💡 ${esc(res.hint)}</div>` : ''}`;
+    }
+  };
+}
+
+// "Set up" buttons next to each key field in Pitch & settings.
+for (const [id, g] of Object.entries(KEY_GUIDES)) {
+  const field = $(g.field);
+  if (!field) continue;
+  const b = document.createElement('button');
+  b.className = 'ghost';
+  b.type = 'button';
+  b.textContent = '🔑 Guided setup & test';
+  b.onclick = () => openKeyWizard(id);
+  field.insertAdjacentElement('afterend', b);
+}
+
+document.addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-copytext]');
+  if (!c) return;
+  await navigator.clipboard.writeText(c.dataset.copytext).catch(() => {});
+  c.textContent = 'Copied';
+});
+
+// Banner on the search page while only free OpenStreetMap data is used.
+function renderKeyBanner() {
+  let el = $('keyBanner');
+  const onlyFree = activeSources().every((k) => k === 'osm');
+  if (!onlyFree || store.get('bannerDismissed', false)) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'keyBanner';
+    el.className = 'banner';
+    $('view-search').prepend(el);
+  }
+  el.innerHTML = `<span>📞 <b>Want many more phone numbers, ratings and reviews?</b> Connect a free Google Places key (about 5 minutes).</span>
+    <span class="bannerBtns"><button class="primary small" data-wizard="google">Set up Google</button>
+    <button class="ghost small" data-wizard="tomtom" title="No card needed">TomTom (no card)</button>
+    <button class="linkBtn" id="bannerX" title="Hide">Hide</button></span>`;
+  el.querySelector('#bannerX').onclick = () => { store.set('bannerDismissed', true); el.remove(); };
+}
+document.addEventListener('click', (e) => {
+  const w = e.target.closest('[data-wizard]');
+  if (w) openKeyWizard(w.dataset.wizard);
+});
+
+// ---------- 2. Pitch templates (English / Hindi / Gujarati) ----------
+const PITCH_PRESETS = {
+  en: {
+    label: 'English',
+    tNoWeb: DEFAULT_SETTINGS.tNoWeb,
+    tHasWeb: DEFAULT_SETTINGS.tHasWeb,
+    tFollow: DEFAULT_SETTINGS.tFollow,
+  },
+  hi: {
+    label: 'हिंदी (Hindi)',
+    tNoWeb: 'नमस्ते {name} टीम! 👋\n\nमैंने {area} में {name} देखा और ध्यान दिया कि आपकी अभी कोई वेबसाइट नहीं है। एक सिंपल वेबसाइट से ग्राहक आपको Google पर आसानी से ढूंढ सकते हैं और सीधे संपर्क कर सकते हैं।\n\nमेरी सर्विस: लोकल बिज़नेस के लिए {service}। मेरा काम यहाँ देखें: {link}\n\nक्या आप एक फ्री सैंपल देखना चाहेंगे?\n\n– {myName}',
+    tHasWeb: 'नमस्ते {name} टीम! 👋\n\nमैंने {area} में {name} देखा। मेरी सर्विस: लोकल बिज़नेस के लिए {service}। मेरे पास कुछ आइडिया हैं जिनसे आपको और ग्राहक मिल सकते हैं।\n\nमेरा काम: {link}\n\nक्या इस हफ्ते 10 मिनट बात हो सकती है?\n\n– {myName}',
+    tFollow: 'नमस्ते {name} टीम, {service} के बारे में मेरे पिछले मैसेज पर एक छोटा सा रिमाइंडर। अगर आप चाहें तो मैं एक फ्री सैंपल शेयर कर दूँ? – {myName}',
+  },
+  gu: {
+    label: 'ગુજરાતી (Gujarati)',
+    tNoWeb: 'નમસ્તે {name} ટીમ! 👋\n\nમેં {area} માં {name} જોયું અને ધ્યાન આવ્યું કે તમારી હજી કોઈ વેબસાઇટ નથી. એક સરળ વેબસાઇટથી ગ્રાહકો તમને Google પર સરળતાથી શોધી શકે અને સીધો સંપર્ક કરી શકે.\n\nમારી સેવા: લોકલ બિઝનેસ માટે {service}. મારું કામ અહીં જુઓ: {link}\n\nશું તમે એક ફ્રી સેમ્પલ જોવા માંગશો?\n\n– {myName}',
+    tHasWeb: 'નમસ્તે {name} ટીમ! 👋\n\nમેં {area} માં {name} જોયું. મારી સેવા: લોકલ બિઝનેસ માટે {service}. મારી પાસે થોડા આઇડિયા છે જેનાથી તમને વધુ ગ્રાહકો મળી શકે.\n\nમારું કામ: {link}\n\nશું આ અઠવાડિયે 10 મિનિટ વાત થઈ શકે?\n\n– {myName}',
+    tFollow: 'નમસ્તે {name} ટીમ, {service} વિશેના મારા અગાઉના મેસેજ માટે એક નાનું રિમાઇન્ડર. જો તમે ઇચ્છો તો હું એક ફ્રી સેમ્પલ શેર કરું? – {myName}',
+  },
+};
+
+function applyPreset(lang) {
+  const p = PITCH_PRESETS[lang];
+  if (!p) return;
+  settings.tNoWeb = p.tNoWeb;
+  settings.tHasWeb = p.tHasWeb;
+  settings.tFollow = p.tFollow;
+  settings.lang = lang;
+}
+
+// Language picker + preview option, added to the Pitch messages card.
+(() => {
+  const first = $('tNoWeb');
+  if (!first) return;
+  const box = document.createElement('div');
+  box.className = 'row';
+  box.style.marginBottom = '12px';
+  box.innerHTML = `<select id="presetLang">${Object.entries(PITCH_PRESETS).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join('')}</select>
+    <button class="ghost" type="button" id="loadPreset">Load template</button>`;
+  first.previousElementSibling.insertAdjacentElement('beforebegin', box);
+  $('presetLang').value = settings.lang || 'en';
+  $('loadPreset').onclick = () => {
+    if ((settings.tNoWeb !== DEFAULT_SETTINGS.tNoWeb) && !confirm('Replace your current pitch messages with this template?')) return;
+    applyPreset($('presetLang').value);
+    saveSettingsNow();
+    toast('Template loaded and saved', 'ok');
+  };
+
+  const opt = document.createElement('label');
+  opt.className = 'checkRow';
+  opt.innerHTML = `<input type="checkbox" id="sPreview"> Preview and edit each pitch before it opens in WhatsApp/email`;
+  $('saveSettings').insertAdjacentElement('beforebegin', opt);
+  $('sPreview').checked = settings.preview !== false;
+  $('sPreview').onchange = (e) => { settings.preview = e.target.checked; store.set('settings', settings); };
+})();
+
+// ---------- 3. First-run setup ----------
+const SERVICES = [
+  ['websites', 'Websites', 'noweb'],
+  ['online stores (Shopify/WooCommerce)', 'Online stores', 'noweb'],
+  ['social media management and reels', 'Social media & reels', 'any'],
+  ['Google Business profile and local SEO', 'Google listing & SEO', 'any'],
+  ['photography and video', 'Photography & video', 'any'],
+  ['logo and branding design', 'Logo & branding', 'any'],
+  ['WhatsApp chatbots and automation', 'Chatbots & automation', 'any'],
+];
+
+function openOnboarding() {
+  const m = openModal(`
+    <h2>👋 Welcome to Lead Finder</h2>
+    <p class="muted">Three quick questions so your pitches sound like you. You can change these any time in <b>Pitch &amp; settings</b>.</p>
+    <label for="obName">Your name</label>
+    <input id="obName" placeholder="e.g. Divij" value="${esc(settings.myName || '')}">
+    <label for="obService" style="margin-top:12px">What do you sell?</label>
+    <select id="obService">${SERVICES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}<option value="__other">Something else…</option></select>
+    <input id="obOther" class="hidden" placeholder="e.g. interior design" style="margin-top:6px">
+    <label for="obLink" style="margin-top:12px">Portfolio or sample link (optional)</label>
+    <input id="obLink" placeholder="https://…" value="${esc(settings.link || '')}">
+    <label for="obLang" style="margin-top:12px">Pitch language</label>
+    <select id="obLang">${Object.entries(PITCH_PRESETS).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join('')}</select>
+    <div class="modalActions"><button class="ghost" data-close>Skip</button><span style="flex:1"></span><button class="primary" id="obSave">Start finding leads →</button></div>`,
+    { onClose: () => store.set('onboarded', true) });
+  const svc = m.querySelector('#obService');
+  svc.onchange = () => m.querySelector('#obOther').classList.toggle('hidden', svc.value !== '__other');
+  m.querySelector('#obSave').onclick = () => {
+    const chosen = SERVICES.find(([v]) => v === svc.value);
+    settings.myName = m.querySelector('#obName').value.trim();
+    settings.service = svc.value === '__other' ? (m.querySelector('#obOther').value.trim() || 'my services') : svc.value;
+    settings.target = chosen ? chosen[2] : 'any';
+    settings.link = m.querySelector('#obLink').value.trim();
+    applyPreset(m.querySelector('#obLang').value);
+    if ($('presetLang')) $('presetLang').value = settings.lang;
+    store.set('onboarded', true);
+    saveSettingsNow();
+    closeModal();
+    toast('All set! Now search for a business type and area.', 'ok');
+    $('what').focus();
+  };
+}
+
+// ---------- 4. Preview the pitch before sending ----------
+function markContacted(id, lead) {
+  saveLead(lead);
+  const l = leads[id];
+  if (l.status === 'New') l.status = 'Contacted';
+  l.contactedAt = Date.now();
+  l.history.push({ at: Date.now(), what: 'Contacted' });
+  persist();
+  $('view-leads').classList.contains('hidden') ? renderResults() : renderLeads();
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a.wa[data-contact], a[href^="mailto:"][data-contact]');
+  if (!a || settings.preview === false) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const id = a.dataset.contact;
+  const lead = leads[id] || results.find((r) => r.id === id);
+  if (!lead) return;
+  const isWa = a.classList.contains('wa');
+  const url = new URL(a.href);
+  const text = isWa ? url.searchParams.get('text') || '' : decodeURIComponent((a.href.split('body=')[1] || '').replace(/\+/g, ' '));
+  const m = openModal(`
+    <h2>${isWa ? '💬 WhatsApp' : '✉️ Email'} to ${esc(lead.name)}</h2>
+    <p class="muted">${esc(isWa ? lead.phone : lead.email)} · edit the message if you like.</p>
+    <textarea id="pvText" style="min-height:220px">${esc(text)}</textarea>
+    <div class="modalActions">
+      <button class="ghost" id="pvCopy">Copy</button>
+      <span style="flex:1"></span>
+      <button class="ghost" data-close>Cancel</button>
+      <button class="primary" id="pvSend">${isWa ? 'Open WhatsApp' : 'Open email'} →</button>
+    </div>`, { wide: true });
+  m.querySelector('#pvCopy').onclick = async () => { await navigator.clipboard.writeText(m.querySelector('#pvText').value).catch(() => {}); toast('Copied'); };
+  m.querySelector('#pvSend').onclick = () => {
+    const msg = m.querySelector('#pvText').value;
+    let target;
+    if (isWa) { url.searchParams.set('text', msg); target = url.toString(); }
+    else target = a.href.split('&body=')[0] + '&body=' + encodeURIComponent(msg);
+    window.open(target, '_blank', 'noopener');
+    markContacted(id, lead);
+    closeModal();
+    toast(`Marked ${lead.name} as Contacted`, 'ok');
+  };
+}, true);
+
+// ---------- 5. Recent searches ----------
+function renderRecent() {
+  let box = $('recent');
+  const list = store.get('recent', []);
+  if (!list.length) { box?.remove(); return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'recent';
+    box.className = 'chips recent';
+    $('quick').insertAdjacentElement('afterend', box);
+  }
+  box.innerHTML = '<span class="muted small">Recent:</span>' + list.map((r, i) =>
+    `<button class="chip ghostChip" data-recent="${i}">${esc(r.what)} · ${esc(r.where)}</button>`).join('');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-recent]');
+  if (!b) return;
+  const r = store.get('recent', [])[+b.dataset.recent];
+  if (!r) return;
+  $('what').value = r.what;
+  $('where').value = r.where;
+  $('radius').value = r.radius;
+  search();
+});
+
+// Wrap the app's search() to remember searches and to suggest keys when free servers fail.
+const baseSearch = search;
+search = async function () {
+  await baseSearch();
+  if (lastSearch && results.length) {
+    const entry = { what: $('what').value.trim(), where: $('where').value.trim(), radius: $('radius').value };
+    const list = store.get('recent', []).filter((r) => !(r.what.toLowerCase() === entry.what.toLowerCase() && r.where.toLowerCase() === entry.where.toLowerCase()));
+    store.set('recent', [entry, ...list].slice(0, 6));
+    renderRecent();
+  }
+  if (!results.length && /reach the map servers/i.test($('status').textContent) && activeSources().every((k) => k === 'osm')) {
+    $('status').insertAdjacentHTML('beforeend', ' <button class="linkBtn" data-wizard="tomtom">Connect a free TomTom key (no card) so this doesn’t stop you →</button>');
+  }
+};
+$('go').onclick = search;
+
+// ---------- 6. Installable app (PWA) ----------
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// ---------- Start ----------
+renderKeyBanner();
+renderRecent();
+if (!store.get('onboarded', false) && !settings.myName) setTimeout(openOnboarding, 400);
+$('saveSettings').addEventListener('click', () => setTimeout(renderKeyBanner, 0));
