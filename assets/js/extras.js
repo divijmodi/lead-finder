@@ -491,3 +491,133 @@ document.addEventListener('click', (e) => {
 // Re-score saved leads with the current formula (older saves used the old Hot/Warm score).
 for (const l of Object.values(leads)) Object.assign(l, rescored(l));
 persist();
+
+// ---------- 9. Map view (Leaflet + free OpenStreetMap tiles) ----------
+// Leaflet is loaded only the first time you open a map.
+let leafletReady = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  if (leafletReady) return leafletReady;
+  leafletReady = new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    css.crossOrigin = '';
+    document.head.appendChild(css);
+    const js = document.createElement('script');
+    js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    js.crossOrigin = '';
+    js.onload = resolve;
+    js.onerror = () => { leafletReady = null; reject(new Error('Could not load the map library. Check your internet connection.')); };
+    document.head.appendChild(js);
+  });
+  return leafletReady;
+}
+
+const LEVEL_COLOR = { hot: '#dc2626', warm: '#ea580c', cold: '#9ca3af' };
+const maps = {}; // view -> { map, layer, wrap, mode }
+
+function setupMapToggle(view, tableId, exportBtnId) {
+  const tableWrap = $(tableId).closest('.tableWrap');
+  const mapWrap = document.createElement('div');
+  mapWrap.className = 'mapWrap hidden';
+  mapWrap.innerHTML = `<div class="map" id="map-${view}"></div>
+    <div class="legend"><span><i style="background:${LEVEL_COLOR.hot}"></i>High</span><span><i style="background:${LEVEL_COLOR.warm}"></i>Medium</span><span><i style="background:${LEVEL_COLOR.cold}"></i>Low</span><span class="muted small" id="mapCount-${view}"></span></div>`;
+  tableWrap.insertAdjacentElement('afterend', mapWrap);
+
+  const toggle = document.createElement('div');
+  toggle.className = 'seg';
+  toggle.innerHTML = `<button class="on" data-mode="table">☰ Table</button><button data-mode="map">🗺️ Map</button>`;
+  $(exportBtnId).insertAdjacentElement('beforebegin', toggle);
+  maps[view] = { wrap: mapWrap, tableWrap, mode: store.get('mapMode-' + view, 'table') };
+
+  toggle.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mode]');
+    if (b) setMode(view, b.dataset.mode, toggle);
+  });
+  if (maps[view].mode === 'map') setMode(view, 'map', toggle);
+}
+
+async function setMode(view, mode, toggle) {
+  const m = maps[view];
+  m.mode = mode;
+  store.set('mapMode-' + view, mode);
+  toggle.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.mode === mode));
+  m.tableWrap.classList.toggle('hidden', mode === 'map');
+  m.wrap.classList.toggle('hidden', mode !== 'map');
+  if (mode === 'map') await drawMap(view, true);
+}
+
+function mapLeads(view) {
+  return view === 'search' ? sortList(filteredResults()) : Object.values(leads);
+}
+
+function popupHtml(l) {
+  return `<div class="pop">
+    <div class="popName">${esc(l.name)}</div>
+    ${chanceBadge(l)}
+    ${l.rating != null ? `<div class="rating">⭐ ${l.rating} (${l.reviews ?? 0} reviews)</div>` : ''}
+    <div class="addr">${esc(l.address || l.type)}</div>
+    <div style="margin:6px 0">${contactCell(l)}</div>
+    ${actionLinks(l, view === 'leads' && isDue(l))}
+    ${leads[l.id] ? `<div class="addr" style="margin-top:6px">⭐ Saved · ${esc(leads[l.id].status)}</div>` : `<button class="ghost small" data-save="${esc(l.id)}" style="margin-top:6px">⭐ Save lead</button>`}
+  </div>`;
+}
+let view = 'search';
+
+async function drawMap(v, fit) {
+  const m = maps[v];
+  if (!m || m.mode !== 'map') return;
+  try { await loadLeaflet(); } catch (e) { m.wrap.querySelector('.map').innerHTML = `<div class="empty err">${esc(e.message)}</div>`; return; }
+  if (!m.map) {
+    m.map = L.map('map-' + v, { scrollWheelZoom: true });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(m.map);
+    m.layer = L.layerGroup().addTo(m.map);
+    m.map.setView([lastSearch?.lat ?? 22.97, lastSearch?.lon ?? 78.65], lastSearch ? 13 : 5);
+  }
+  setTimeout(() => m.map.invalidateSize(), 50); // the map was hidden until now
+  m.layer.clearLayers();
+  const list = mapLeads(v).filter((l) => l.lat != null && l.lon != null);
+  // Search centre and radius
+  if (v === 'search' && lastSearch) {
+    L.circle([lastSearch.lat, lastSearch.lon], { radius: +$('radius').value, color: '#4f46e5', weight: 1, fillOpacity: 0.04, interactive: false }).addTo(m.layer);
+    L.circleMarker([lastSearch.lat, lastSearch.lon], { radius: 5, color: '#4f46e5', fillColor: '#4f46e5', fillOpacity: 1 }).bindTooltip('Search centre').addTo(m.layer);
+  }
+  // Low first so High pins sit on top.
+  const order = { cold: 0, warm: 1, hot: 2 };
+  for (const l of [...list].sort((a, b) => order[a.level] - order[b.level])) {
+    const mk = L.circleMarker([l.lat, l.lon], {
+      radius: l.level === 'hot' ? 10 : 8, color: '#fff', weight: 2, fillColor: LEVEL_COLOR[l.level] || '#9ca3af', fillOpacity: 0.95,
+    });
+    mk.bindTooltip(`${l.name} · ${l.score}%`);
+    mk.bindPopup(() => { view = v; return popupHtml(l); }, { maxWidth: 300 });
+    mk.addTo(m.layer);
+  }
+  const missing = mapLeads(v).length - list.length;
+  $('mapCount-' + v).textContent = `${list.length} on map${missing ? ` · ${missing} without a location` : ''}`;
+  if (fit && list.length) {
+    const pts = list.map((l) => [l.lat, l.lon]);
+    if (v === 'search' && lastSearch) pts.push([lastSearch.lat, lastSearch.lon]);
+    m.map.fitBounds(pts, { padding: [30, 30], maxZoom: 16 });
+  }
+}
+
+setupMapToggle('search', 'resTable', 'exportRes');
+setupMapToggle('leads', 'leadTable', 'exportLeads');
+
+// Keep the map in sync whenever the table re-renders (new search, filter, save, edit).
+const baseRenderResults = renderResults;
+let lastFitKey = '';
+renderResults = function () {
+  baseRenderResults();
+  const key = lastSearch ? `${lastSearch.lat},${lastSearch.lon},${results.length}` : '';
+  drawMap('search', key !== lastFitKey);
+  lastFitKey = key;
+};
+const baseRenderLeads = renderLeads;
+renderLeads = function () { baseRenderLeads(); drawMap('leads', false); };
+document.querySelector('header nav').addEventListener('click', (e) => {
+  if (e.target.closest('[data-view="leads"]')) setTimeout(() => drawMap('leads', true), 60);
+});

@@ -14,6 +14,7 @@ No sign-up and no server: everything runs in the browser.
 - 🔗 4 data sources merged into one list: **OpenStreetMap** (no key) and **TomTom** (free key), both **no card needed**, plus optional **Google Places** and **HERE** (these ask for a card)
 - 📞 **Add phone** on any lead: paste a number you found on Google Maps and WhatsApp works, all free
 - 💬 One-click **WhatsApp / call / email** with a personal pitch template (`{name}`, `{area}`, `{service}`…)
+- 🗺️ **Map view**: every lead as a pin coloured by buy chance, with WhatsApp and details in the popup
 - 📋 Mini CRM: statuses, notes, follow-up reminders, pipeline counts
 - 🔑 Guided API key setup inside the app, with a **Test key** button that explains how to fix common errors
 - 👋 First-run setup: your name, service, portfolio link and pitch language
