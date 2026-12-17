@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help &amp; free API keys · Lead Finder</title>
+<meta name="description" content="How to use Lead Finder and get free API keys for Google Places, HERE and TomTom.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+<nav class="nav"><div class="wrap">
+  <a class="logo" href="./"><img src="assets/favicon.svg" alt="">Lead Finder</a>
+  <div class="links">
+    <a href="#start">Getting started</a>
+    <a href="#google">Google</a>
+    <a href="#here">HERE</a>
+    <a href="#tomtom">TomTom</a>
+    <a class="btn small" href="app.html">Open the app →</a>
+  </div>
+</div></nav>
+
+<main class="wrap doc">
+  <h1>Help &amp; free API keys</h1>
+  <p>Lead Finder works straight away with OpenStreetMap. Add free keys from Google, HERE or TomTom to get many more phone numbers, websites, ratings and reviews.</p>
+
+  <h2 id="start">Getting started</h2>
+  <ol>
+    <li>Open <a href="app.html">the app</a> → <b>Pitch &amp; settings</b>. Add your name, what you sell and your portfolio link, and edit the pitch messages.</li>
+    <li>Choose <b>who is a hot lead for you</b>: “no website” if you sell websites, or “anyone with a phone number” for other services.</li>
+    <li>Go to <b>Search</b>, type a business type and an area, and click <b>Find leads</b>.</li>
+    <li>Click <b>WhatsApp</b>, <b>Call</b> or <b>Email</b> on a lead. It’s saved to <b>My leads</b> and marked <i>Contacted</i>.</li>
+    <li>Update the status as you go. Leads you haven’t heard back from show <b>⏰ Follow up</b> after a few days.</li>
+  </ol>
+  <div class="callout info">💾 Everything is saved in <b>this browser only</b>. Use <b>My leads → Backup</b> regularly, and <b>Import</b> to restore on another device or browser.</div>
+
+  <h2>Data sources</h2>
+  <table>
+    <tr><th>Source</th><th>Key?</th><th>What it adds</th><th>Cost</th></tr>
+    <tr><td><b>OpenStreetMap</b></td><td>No</td><td>Names, addresses, some phones and websites</td><td>Always free</td></tr>
+    <tr><td><b>Google Places</b></td><td>Yes</td><td>Best coverage in India: phones, websites, <b>ratings and review counts</b></td><td>Free monthly usage, then paid</td></tr>
+    <tr><td><b>HERE</b></td><td>Yes</td><td>Phones, websites, emails</td><td>Free monthly tier, then paid</td></tr>
+    <tr><td><b>TomTom</b></td><td>Yes</td><td>Phones, websites</td><td>Free daily tier, then paid</td></tr>
+  </table>
+  <p>Free limits change from time to time, so check each provider’s pricing page. For a freelancer searching a few times a day, the free tiers are usually enough.</p>
+  <p><b>To add a key:</b> open the app → <b>Pitch &amp; settings</b> → tick the source → paste the key → <b>Save</b>.</p>
+
+  <h2 id="google">1. Google Places (recommended)</h2>
+  <ol>
+    <li>Go to <b>console.cloud.google.com</b> and sign in with a Google account.</li>
+    <li>Create a project (top bar → <b>New project</b>), for example “Lead Finder”.</li>
+    <li>Open <b>APIs &amp; Services → Library</b>, search for <b>Places API (New)</b> and click <b>Enable</b>.</li>
+    <li>Google asks you to set up <b>billing</b> (a card). This is required even for the free usage. You aren’t charged while you stay within it, and the next step protects you.</li>
+    <li><b>Protect yourself from charges:</b>
+      <ul>
+        <li><b>Billing → Budgets &amp; alerts → Create budget</b>, for example ₹100, with email alerts.</li>
+        <li><b>APIs &amp; Services → Places API (New) → Quotas</b>: lower <i>requests per day</i>, for example to 100.</li>
+      </ul></li>
+    <li><b>APIs &amp; Services → Credentials → Create credentials → API key.</b> Copy the key (it starts with <code>AIza</code>).</li>
+    <li>Click the key and <b>restrict it</b>:
+      <ul>
+        <li><b>API restrictions → Restrict key → Places API (New)</b> only.</li>
+        <li><b>Application restrictions → Websites</b>: add your site address, e.g. <code>https://divijmodi.github.io/*</code>.</li>
+      </ul></li>
+  </ol>
+  <p>In the app, “Results per Google search” controls cost: every 20 results is one request.</p>
+
+  <h2 id="here">2. HERE</h2>
+  <ol>
+    <li>Go to <b>platform.here.com</b> and create a free account.</li>
+    <li>Open <b>Access Manager → Apps → Create app</b>.</li>
+    <li>In the app, open <b>Credentials → API keys → Create API key</b> and copy it.</li>
+    <li>Check the free tier and set usage alerts in your account’s billing/usage settings.</li>
+  </ol>
+
+  <h2 id="tomtom">3. TomTom</h2>
+  <ol>
+    <li>Go to <b>developer.tomtom.com</b> and register for free.</li>
+    <li>Your dashboard shows an API key under <b>Keys</b> (or create one).</li>
+    <li>Make sure the <b>Search API</b> is enabled for that key.</li>
+    <li>The free tier has a daily request limit, so you won’t be charged unless you add a payment plan.</li>
+  </ol>
+
+  <h2>Safety &amp; privacy</h2>
+  <ul>
+    <li><b>Never share your keys</b>. Lead Finder keeps them in your browser only, but a <b>Backup</b> file <i>does</i> include them, so keep backups private.</li>
+    <li>If a key leaks, delete it in the provider’s dashboard and create a new one.</li>
+    <li>Lead Finder has no server. Searches go from your browser straight to the providers you switch on.</li>
+    <li>Contact businesses politely, only about relevant services, and stop if they say no.</li>
+  </ul>
+
+  <h2>Troubleshooting</h2>
+  <ul>
+    <li><b>“Map server busy”</b>: the free OpenStreetMap servers are shared. Wait a minute and search again.</li>
+    <li><b>Google: “API key not valid” / “referer not allowed”</b>: check the key, that <i>Places API (New)</i> is enabled, and that your site address is in the key’s website restrictions.</li>
+    <li><b>Few results</b>: increase the radius, try a nearby area or a different word (“tuition” instead of “coaching”), or add a Google key.</li>
+    <li><b>Leads disappeared</b>: they’re stored per browser. Did you switch browsers or clear site data? Restore from a backup.</li>
+  </ul>
+</main>
+
+<footer><div class="wrap">
+  <span>🎯 Lead Finder · map data © OpenStreetMap contributors</span>
+  <span><a href="./">Home</a> · <a href="app.html">App</a></span>
+</div></footer>
+</body>
+</html>

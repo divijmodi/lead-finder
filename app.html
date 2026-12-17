@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Finder: App</title>
+<meta name="description" content="Find local businesses that need your services, score them and pitch on WhatsApp in one click.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<header>
+  <div><h1><a href="./" style="color:inherit;text-decoration:none">🎯 Lead Finder</a></h1><div class="sub">Find local businesses that need what you sell</div></div>
+  <nav>
+    <button data-view="search" class="on">Search</button>
+    <button data-view="leads">My leads <span id="leadCount"></span></button>
+    <button data-view="settings">Pitch &amp; settings</button>
+    <a href="keys.html" class="navlink">Help</a>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ SEARCH ============ -->
+  <section id="view-search">
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label for="what">Business type</label>
+          <input id="what" list="catList" placeholder="e.g. cafe, dentist, gym, salon, CA, car repair…">
+          <datalist id="catList"></datalist>
+        </div>
+        <div>
+          <label for="where">Where</label>
+          <input id="where" placeholder="e.g. Navrangpura, Ahmedabad">
+        </div>
+        <div>
+          <label for="radius">Radius</label>
+          <select id="radius">
+            <option value="1000">1 km</option><option value="2000">2 km</option>
+            <option value="3000" selected>3 km</option><option value="5000">5 km</option>
+            <option value="10000">10 km</option><option value="20000">20 km</option>
+          </select>
+        </div>
+        <button class="primary" id="go">Find leads</button>
+      </div>
+      <div class="chips" id="quick"></div>
+      <div class="hint" id="srcHint"></div>
+      <div id="status" class="hint"></div>
+    </div>
+
+    <div id="results" class="hidden">
+      <div class="bar">
+        <span class="stat" id="resStat"></span>
+        <select id="fScore"><option value="">All leads</option><option value="hot">🔥 Hot only</option><option value="warm">Warm + Hot</option></select>
+        <label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="fPhone" style="width:auto"> Has phone</label>
+        <button class="ghost" id="saveAll">⭐ Save all shown</button>
+        <button class="ghost" id="exportRes">⬇ Export CSV</button>
+      </div>
+      <div class="tableWrap"><table id="resTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ MY LEADS (CRM) ============ -->
+  <section id="view-leads" class="hidden">
+    <div class="kpis" id="kpis"></div>
+    <div class="bar">
+      <span class="stat">Saved leads</span>
+      <input id="lSearch" placeholder="Search name / notes…">
+      <select id="lStatus"><option value="">All statuses</option></select>
+      <label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="lDue" style="width:auto"> Follow-up due</label>
+      <button class="ghost" id="exportLeads">⬇ Export CSV</button>
+      <button class="ghost" id="importBtn">⬆ Import</button>
+      <input type="file" id="importFile" accept=".json" class="hidden">
+      <button class="ghost" id="backup">💾 Backup</button>
+    </div>
+    <div class="tableWrap"><table id="leadTable"></table></div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section id="view-settings" class="hidden">
+    <div class="two">
+      <div class="card">
+        <h3 style="margin-top:0">About you</h3>
+        <label for="sName">Your name</label><input id="sName" placeholder="Your name">
+        <div style="height:10px"></div>
+        <label for="sService">What you sell</label><input id="sService" placeholder="e.g. websites, social media management, photography">
+        <div style="height:10px"></div>
+        <label for="sLink">Portfolio / sample link</label><input id="sLink" placeholder="https://…">
+        <div style="height:10px"></div>
+        <label for="sCC">Default country calling code (for WhatsApp)</label><input id="sCC" placeholder="91">
+        <div style="height:10px"></div>
+        <label for="sFollow">Follow up after (days)</label><input id="sFollow" type="number" min="1" placeholder="3">
+        <div style="height:10px"></div>
+        <label for="sTarget">Who is a hot lead for you?</label>
+        <select id="sTarget">
+          <option value="noweb">No website (I sell websites / online presence)</option>
+          <option value="any">Anyone with a phone number (I sell other services)</option>
+        </select>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Data sources</h3>
+        <div class="hint" style="margin-top:-6px;margin-bottom:8px">Turn on as many as you like. Results are combined and duplicates merged. Keys are stored only in this browser. How to get each free key: <a href="keys.html" target="_blank">free key guide</a>.</div>
+        <div class="src"><label><input type="checkbox" id="srcOsm"> <b>OpenStreetMap</b> · free, no key</label></div>
+        <div class="src"><label><input type="checkbox" id="srcGoogle"> <b>Google Places</b> · best data: phones, ratings, reviews · free monthly usage</label>
+          <input id="keyGoogle" type="password" placeholder="Google API key (AIza…)" autocomplete="off">
+          <select id="sMax"><option value="20">20 results per search</option><option value="40">40 results</option><option value="60">60 results (max)</option></select></div>
+        <div class="src"><label><input type="checkbox" id="srcHere"> <b>HERE</b> · phones, websites, emails · free monthly tier</label>
+          <input id="keyHere" type="password" placeholder="HERE API key" autocomplete="off"></div>
+        <div class="src"><label><input type="checkbox" id="srcTomtom"> <b>TomTom</b> · phones, websites · free daily tier</label>
+          <input id="keyTomtom" type="password" placeholder="TomTom API key" autocomplete="off"></div>
+        <div class="hint">⚠️ Set a budget alert / quota on each provider’s dashboard so you never pay by accident.</div>
+      </div>
+      <div class="card" style="grid-column: 1 / -1">
+        <h3 style="margin-top:0">Pitch messages</h3>
+        <label for="tNoWeb">For businesses with NO website</label>
+        <textarea id="tNoWeb"></textarea>
+        <div style="height:10px"></div>
+        <label for="tHasWeb">For businesses that HAVE a website / other services</label>
+        <textarea id="tHasWeb"></textarea>
+        <div style="height:10px"></div>
+        <label for="tFollow">Follow-up message</label>
+        <textarea id="tFollow" style="min-height:70px"></textarea>
+        <div class="hint">Placeholders: {name} {type} {area} {city} {myName} {service} {link}</div>
+        <div style="height:10px"></div>
+        <button class="primary" id="saveSettings">Save</button> <span id="savedMsg" class="hint"></span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="assets/js/app.js"></script>
+</body>
+</html>
