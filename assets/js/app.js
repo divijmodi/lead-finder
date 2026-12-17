@@ -120,7 +120,8 @@ async function geocode(q) {
   return { lat: +j[0].lat, lon: +j[0].lon, label: j[0].display_name };
 }
 
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+// Public OpenStreetMap servers, tried in order until one answers.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
 async function overpass(query) {
   let lastErr;
