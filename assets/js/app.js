@@ -97,7 +97,7 @@ function score(lead) {
   if (!web) { reasons.push('No website'); s += settings.target === 'noweb' ? 50 : 10; }
   else if (SOCIAL_RE.test(web)) { reasons.push('Only a social/listing page'); s += settings.target === 'noweb' ? 35 : 10; }
   else { reasons.push('Has a website'); s += settings.target === 'noweb' ? 0 : 20; if (/^http:\/\//i.test(web)) { reasons.push('no HTTPS'); s += 10; } }
-  if (hasPhone) { reasons.push('phone available'); s += 30; } else if (lead.email) { reasons.push('email only'); s += 15; } else reasons.push('phone not listed: get it from Maps');
+  if (hasPhone) { reasons.push('phone available'); s += 30; } else if (lead.email) { reasons.push('email only'); s += 15; } else reasons.push('no phone yet: click Add phone');
   // Many reviews + no proper website = a busy business that can afford you.
   if (lead.reviews >= 100) { reasons.push(`${lead.reviews} reviews: busy business`); s += 20; }
   else if (lead.reviews >= 30) { reasons.push(`${lead.reviews} reviews`); s += 10; }
@@ -401,10 +401,12 @@ function sortList(list) {
 
 function contactCell(l) {
   const out = [];
-  if (l.phone) out.push(`📞 ${esc(l.phone.split(/[;,]/)[0])}`);
+  if (l.phone) out.push(`📞 ${esc(l.phone.split(/[;,]/)[0])} <button class="linkBtn small" data-editinfo="${esc(l.id)}" title="Edit contact details">✏️</button>`);
   if (l.email) out.push(`✉️ <a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`);
   if (l.website) out.push(`🌐 <a href="${esc(/^https?:/i.test(l.website) ? l.website : 'https://' + l.website)}" target="_blank" rel="noopener">${esc(l.website.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 32))}</a>`);
-  return out.join('<br>') || '<span class="addr">—</span>';
+  // No phone? Let the user add one they found on Google Maps, so WhatsApp works.
+  if (!l.phone) out.push(`<button class="addInfo" data-editinfo="${esc(l.id)}">📞 Add phone</button>`);
+  return out.join('<br>');
 }
 
 function actionLinks(l, followUp) {

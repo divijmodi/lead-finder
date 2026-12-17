@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#111827">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
-<link rel="stylesheet" href="assets/css/app.css?v=4">
+<link rel="stylesheet" href="assets/css/app.css?v=5">
 </head>
 <body>
 <header>
@@ -103,15 +103,18 @@
       <div class="card">
         <h3 style="margin-top:0">Data sources</h3>
         <div class="hint" style="margin-top:-6px;margin-bottom:8px">Turn on as many as you like. Results are combined and duplicates merged. Keys are stored only in this browser. How to get each free key: <a href="keys.html" target="_blank">free key guide</a>.</div>
-        <div class="src"><label><input type="checkbox" id="srcOsm"> <b>OpenStreetMap</b> · free, no key</label></div>
-        <div class="src"><label><input type="checkbox" id="srcGoogle"> <b>Google Places</b> · best data: phones, ratings, reviews · free monthly usage</label>
+        <div class="src"><label><input type="checkbox" id="srcOsm"> <b>OpenStreetMap</b> <span class="nocard">No key · No card</span></label></div>
+        <div class="src"><label><input type="checkbox" id="srcTomtom"> <b>TomTom</b> <span class="nocard">Free key · No card</span></label>
+          <div class="hint" style="margin:0">Phones and websites. Free daily requests. <b>Recommended if you don’t have a card.</b></div>
+          <input id="keyTomtom" type="password" placeholder="TomTom API key" autocomplete="off"></div>
+        <div class="src"><label><input type="checkbox" id="srcGoogle"> <b>Google Places</b> <span class="needcard">Needs a card</span></label>
+          <div class="hint" style="margin:0">Best data (phones, ratings, reviews) with free monthly usage, but Google asks for a card first.</div>
           <input id="keyGoogle" type="password" placeholder="Google API key (AIza…)" autocomplete="off">
           <select id="sMax"><option value="20">20 results per search</option><option value="40">40 results</option><option value="60">60 results (max)</option></select></div>
-        <div class="src"><label><input type="checkbox" id="srcHere"> <b>HERE</b> · phones, websites, emails · free monthly tier</label>
+        <div class="src"><label><input type="checkbox" id="srcHere"> <b>HERE</b> <span class="needcard">May ask for a card</span></label>
+          <div class="hint" style="margin:0">Phones, websites, emails. Free monthly tier.</div>
           <input id="keyHere" type="password" placeholder="HERE API key" autocomplete="off"></div>
-        <div class="src"><label><input type="checkbox" id="srcTomtom"> <b>TomTom</b> · phones, websites · free daily tier</label>
-          <input id="keyTomtom" type="password" placeholder="TomTom API key" autocomplete="off"></div>
-        <div class="hint">⚠️ Set a budget alert / quota on each provider’s dashboard so you never pay by accident.</div>
+        <div class="hint">No card? Use <b>OpenStreetMap + TomTom</b>, then click <b>📞 Add phone</b> on any lead to fill in a number you find on Google Maps.</div>
       </div>
       <div class="card" style="grid-column: 1 / -1">
         <h3 style="margin-top:0">Pitch messages</h3>
@@ -131,7 +134,7 @@
   </section>
 </main>
 
-<script src="assets/js/app.js?v=4"></script>
-<script src="assets/js/extras.js?v=4"></script>
+<script src="assets/js/app.js?v=5"></script>
+<script src="assets/js/extras.js?v=5"></script>
 </body>
 </html>

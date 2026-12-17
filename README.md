@@ -11,7 +11,8 @@ No sign-up and no server: everything runs in the browser.
 
 - 🔎 Search any business type in any city (50+ built-in types, or type your own)
 - 🎯 Lead scoring: 🔥 Hot / Warm / Low, with reasons (no website, only Instagram, many reviews, big chain…)
-- 🔗 4 data sources merged into one list: **OpenStreetMap** (free, no key), **Google Places**, **HERE**, **TomTom** (free tiers with your own key)
+- 🔗 4 data sources merged into one list: **OpenStreetMap** (no key) and **TomTom** (free key), both **no card needed**, plus optional **Google Places** and **HERE** (these ask for a card)
+- 📞 **Add phone** on any lead: paste a number you found on Google Maps and WhatsApp works, all free
 - 💬 One-click **WhatsApp / call / email** with a personal pitch template (`{name}`, `{area}`, `{service}`…)
 - 📋 Mini CRM: statuses, notes, follow-up reminders, pipeline counts
 - 🔑 Guided API key setup inside the app, with a **Test key** button that explains how to fix common errors

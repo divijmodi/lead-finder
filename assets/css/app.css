@@ -90,3 +90,8 @@ button.ghost.danger { color:#b91c1c; border-color:#fecaca; }
 .checkRow input { width:auto; }
 .recent { margin-top:6px; align-items:center; }
 .ghostChip { background:#f3f4f6; color:#374151; }
+.nocard, .needcard { font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; }
+.nocard { background:#dcfce7; color:#166534; }
+.needcard { background:#fef3c7; color:#92400e; }
+button.addInfo { font-size:12px; padding:3px 8px; border:1px dashed #9ca3af; border-radius:6px; background:#fff; cursor:pointer; color:#374151; margin-top:2px; }
+button.addInfo:hover { border-color:var(--brand); color:var(--brand); }

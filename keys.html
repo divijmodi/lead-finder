@@ -22,7 +22,10 @@
 
 <main class="wrap doc">
   <h1>Help &amp; free API keys</h1>
-  <p>Lead Finder works straight away with OpenStreetMap. Add free keys from Google, HERE or TomTom to get many more phone numbers, websites, ratings and reviews.</p>
+  <p>Lead Finder works straight away with OpenStreetMap. Add free keys to get many more phone numbers, websites, ratings and reviews.</p>
+  <div class="callout"><b>💳 No card? No problem.</b> Use <b>OpenStreetMap</b> (no key) + <b>TomTom</b> (free key, <b>no card</b>, see <a href="#tomtom">step 3 below</a>).
+  For leads without a number, click <b>📞 Add phone</b> in the app, find the number free on Google Maps, and paste it. WhatsApp then works for that lead.
+  Google and HERE are optional extras that ask for a card.</div>
 
   <h2 id="start">Getting started</h2>
   <ol>
@@ -36,16 +39,16 @@
 
   <h2>Data sources</h2>
   <table>
-    <tr><th>Source</th><th>Key?</th><th>What it adds</th><th>Cost</th></tr>
-    <tr><td><b>OpenStreetMap</b></td><td>No</td><td>Names, addresses, some phones and websites</td><td>Always free</td></tr>
-    <tr><td><b>Google Places</b></td><td>Yes</td><td>Best coverage in India: phones, websites, <b>ratings and review counts</b></td><td>Free monthly usage, then paid</td></tr>
-    <tr><td><b>HERE</b></td><td>Yes</td><td>Phones, websites, emails</td><td>Free monthly tier, then paid</td></tr>
-    <tr><td><b>TomTom</b></td><td>Yes</td><td>Phones, websites</td><td>Free daily tier, then paid</td></tr>
+    <tr><th>Source</th><th>Key?</th><th>Card needed?</th><th>What it adds</th><th>Cost</th></tr>
+    <tr><td><b>OpenStreetMap</b></td><td>No</td><td>✅ No</td><td>Names, addresses, some phones and websites</td><td>Always free</td></tr>
+    <tr><td><b>Google Places</b></td><td>Yes</td><td>⚠️ Yes</td><td>Best coverage in India: phones, websites, <b>ratings and review counts</b></td><td>Free monthly usage, then paid</td></tr>
+    <tr><td><b>HERE</b></td><td>Yes</td><td>⚠️ May ask</td><td>Phones, websites, emails</td><td>Free monthly tier, then paid</td></tr>
+    <tr><td><b>TomTom</b></td><td>Yes</td><td>✅ No</td><td>Phones, websites</td><td>Free daily tier, then paid</td></tr>
   </table>
   <p>Free limits change from time to time, so check each provider’s pricing page. For a freelancer searching a few times a day, the free tiers are usually enough.</p>
   <p><b>To add a key:</b> open the app → <b>Pitch &amp; settings</b> → tick the source → paste the key → <b>Save</b>.</p>
 
-  <h2 id="google">1. Google Places (recommended)</h2>
+  <h2 id="google">1. Google Places (needs a card)</h2>
   <ol>
     <li>Go to <b>console.cloud.google.com</b> and sign in with a Google account.</li>
     <li>Create a project (top bar → <b>New project</b>), for example “Lead Finder”.</li>
@@ -65,7 +68,7 @@
   </ol>
   <p>In the app, “Results per Google search” controls cost: every 20 results is one request.</p>
 
-  <h2 id="here">2. HERE</h2>
+  <h2 id="here">2. HERE (may ask for a card)</h2>
   <ol>
     <li>Go to <b>platform.here.com</b> and create a free account.</li>
     <li>Open <b>Access Manager → Apps → Create app</b>.</li>
@@ -73,12 +76,13 @@
     <li>Check the free tier and set usage alerts in your account’s billing/usage settings.</li>
   </ol>
 
-  <h2 id="tomtom">3. TomTom</h2>
+  <h2 id="tomtom">3. TomTom (no card, recommended if you have no card)</h2>
   <ol>
     <li>Go to <b>developer.tomtom.com</b> and register for free.</li>
     <li>Your dashboard shows an API key under <b>Keys</b> (or create one).</li>
     <li>Make sure the <b>Search API</b> is enabled for that key.</li>
-    <li>The free tier has a daily request limit, so you won’t be charged unless you add a payment plan.</li>
+    <li>The free tier has a daily request limit and needs no card, so you can’t be charged.</li>
+    <li>In Lead Finder, open <b>Pitch &amp; settings → TomTom → 🔑 Guided setup &amp; test</b>, paste the key and click <b>Test &amp; save</b>.</li>
   </ol>
 
   <h2>Safety &amp; privacy</h2>

@@ -45,7 +45,7 @@ const KEY_GUIDES = {
   google: {
     name: 'Google Places',
     field: 'keyGoogle', toggle: 'srcGoogle',
-    why: 'Best data for Indian cities: phone numbers, websites, ratings and review counts. Google gives free monthly usage.',
+    why: 'Best data for Indian cities: phone numbers, websites, ratings and review counts. Google gives free monthly usage, but ⚠️ you must add a credit/debit card first. No card? Use TomTom instead.',
     steps: () => `
       <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Create a Google Cloud project</a> (any name, e.g. “Lead Finder”).</li>
       <li><a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noopener">Enable “Places API (New)”</a> and click <b>Enable</b>.</li>
@@ -73,7 +73,7 @@ const KEY_GUIDES = {
   here: {
     name: 'HERE',
     field: 'keyHere', toggle: 'srcHere',
-    why: 'Adds phone numbers, websites and emails. Free monthly tier.',
+    why: 'Adds phone numbers, websites and emails. Free monthly tier, but HERE may ask for a card when you sign up. No card? Use TomTom instead.',
     steps: () => `
       <li><a href="https://platform.here.com/sign-up" target="_blank" rel="noopener">Create a free HERE account</a>.</li>
       <li>Open <a href="https://platform.here.com/admin/apps" target="_blank" rel="noopener">Access Manager → Apps</a> and click <b>Register new app</b>.</li>
@@ -89,7 +89,7 @@ const KEY_GUIDES = {
   tomtom: {
     name: 'TomTom',
     field: 'keyTomtom', toggle: 'srcTomtom',
-    why: 'Adds phone numbers and websites. Free daily requests, no card needed.',
+    why: '✅ No card needed. Adds phone numbers and websites, with free daily requests. Best choice if you don’t have a card.',
     steps: () => `
       <li><a href="https://developer.tomtom.com/user/register" target="_blank" rel="noopener">Register for a free TomTom developer account</a>.</li>
       <li>Open your <a href="https://developer.tomtom.com/user/me/apps" target="_blank" rel="noopener">dashboard → Keys</a>. A key is usually created for you; otherwise create one.</li>
@@ -190,9 +190,9 @@ function renderKeyBanner() {
     el.className = 'banner';
     $('view-search').prepend(el);
   }
-  el.innerHTML = `<span>📞 <b>Want many more phone numbers, ratings and reviews?</b> Connect a free Google Places key (about 5 minutes).</span>
-    <span class="bannerBtns"><button class="primary small" data-wizard="google">Set up Google</button>
-    <button class="ghost small" data-wizard="tomtom" title="No card needed">TomTom (no card)</button>
+  el.innerHTML = `<span>📞 <b>Want more phone numbers?</b> Connect a free TomTom key: <b>no card needed</b>, about 3 minutes.</span>
+    <span class="bannerBtns"><button class="primary small" data-wizard="tomtom">Set up TomTom (free)</button>
+    <button class="ghost small" data-wizard="google" title="Google asks for a card">Google (needs card)</button>
     <button class="linkBtn" id="bannerX" title="Hide">Hide</button></span>`;
   el.querySelector('#bannerX').onclick = () => { store.set('bannerDismissed', true); el.remove(); };
 }
@@ -398,3 +398,41 @@ renderKeyBanner();
 renderRecent();
 if (!store.get('onboarded', false) && !settings.myName) setTimeout(openOnboarding, 400);
 $('saveSettings').addEventListener('click', () => setTimeout(renderKeyBanner, 0));
+
+// ---------- 7. Add / edit contact details by hand (no paid data needed) ----------
+function openEditInfo(id) {
+  const lead = leads[id] || results.find((r) => r.id === id);
+  if (!lead) return;
+  const q = encodeURIComponent(`${lead.name} ${lead.area || lead.city || ''}`.trim());
+  const m = openModal(`
+    <h2>📞 Contact details: ${esc(lead.name)}</h2>
+    <p class="muted">Find the number for free on
+      <a href="${esc(lead.mapsUrl || 'https://www.google.com/maps/search/?api=1&query=' + q)}" target="_blank" rel="noopener">Google Maps</a>,
+      <a href="https://www.google.com/search?q=${encodeURIComponent(`"${lead.name}" ${lead.city || ''} phone`)}" target="_blank" rel="noopener">Google search</a> or
+      <a href="https://www.justdial.com/" target="_blank" rel="noopener">Justdial</a>, then paste it here.</p>
+    <label for="eiPhone">Phone / WhatsApp number</label>
+    <input id="eiPhone" inputmode="tel" placeholder="e.g. 98250 12345" value="${esc(lead.phone || '')}">
+    <label for="eiEmail" style="margin-top:10px">Email (optional)</label>
+    <input id="eiEmail" type="email" placeholder="name@business.com" value="${esc(lead.email || '')}">
+    <label for="eiWeb" style="margin-top:10px">Website or Instagram (optional)</label>
+    <input id="eiWeb" placeholder="https://…" value="${esc(lead.website || '')}">
+    <div class="modalActions"><span style="flex:1"></span><button class="ghost" data-close>Cancel</button><button class="primary" id="eiSave">Save</button></div>`);
+  m.querySelector('#eiSave').onclick = () => {
+    const phone = m.querySelector('#eiPhone').value.trim();
+    if (phone && phone.replace(/\D/g, '').length < 8) { toast('That phone number looks too short'); return; }
+    const patch = { phone, email: m.querySelector('#eiEmail').value.trim(), website: m.querySelector('#eiWeb').value.trim() };
+    const rescore = (l) => { Object.assign(l, patch); const sc = score(l); l.score = sc.s; l.level = sc.level; l.reasons = sc.reasons; };
+    const inResults = results.find((r) => r.id === id);
+    if (inResults) rescore(inResults);
+    saveLead(inResults || lead); // keep it in My leads so the number isn't lost
+    rescore(leads[id]);
+    persist();
+    closeModal();
+    $('view-leads').classList.contains('hidden') ? renderResults() : renderLeads();
+    toast(phone ? 'Saved. The WhatsApp button is ready.' : 'Saved', 'ok');
+  };
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-editinfo]');
+  if (b) openEditInfo(b.dataset.editinfo);
+});
