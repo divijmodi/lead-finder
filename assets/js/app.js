@@ -107,6 +107,8 @@ function score(lead) {
   if (lead.brand || CHAIN_RE.test(lead.name)) {
     return { s: 5, level: 'cold', reasons: ['Big chain: has its own marketing team'], factors: [[5, 100, 'Big chain: has its own marketing team']], unknowns: [] };
   }
+  if (lead.closed) return { s: 0, level: 'cold', reasons: ['You marked it as permanently closed'], factors: [[0, 100, 'Permanently closed']], unknowns: [] };
+  if (lead.tempClosed) return { s: 10, level: 'cold', reasons: ['⚠️ Temporarily closed (Google)'], factors: [[10, 100, 'Temporarily closed according to Google']], unknowns: [] };
   const web = lead.website, noweb = settings.target === 'noweb';
   const unknowns = [];
 
@@ -145,10 +147,12 @@ function score(lead) {
   const est = (lead.hours ? 2 : 0) + (lead.address ? 1 : 0) + ((lead.sources || []).length >= 2 ? 2 : 0);
   if (est) add(est, 5, 'Established listing');
 
-  const s = Math.min(100, Math.round(f.reduce((a, x) => a + x[0], 0)));
+  const staleYear = staleInfo(lead);
+  if (staleYear) add(-10, 10, `⚠️ Not updated since ${staleYear}: may have closed, check Maps`);
+  const s = Math.max(0, Math.min(100, Math.round(f.reduce((a, x) => a + x[0], 0))));
   const level = s >= 70 ? 'hot' : s >= 50 ? 'warm' : 'cold';
   // Short reasons for the table: the strongest positives and the biggest gaps.
-  const reasons = f.filter((x) => x[0] / x[1] >= 0.7 || x[0] / x[1] <= 0.3).map((x) => x[2]).slice(0, 4);
+  const reasons = [...f.filter((x) => x[0] < 0).map((x) => x[2]), ...f.filter((x) => x[0] >= 0 && (x[0] / x[1] >= 0.7 || x[0] / x[1] <= 0.3)).map((x) => x[2])].slice(0, 4);
   return { s, level, reasons, factors: f, unknowns };
 }
 const LEVEL_LABEL = { hot: '🔥 High', warm: 'Medium', cold: 'Low' };
@@ -202,7 +206,7 @@ function buildQuery(cat, lat, lon, radius) {
     const n = cat.nameSearch.replace(/["\\]/g, '');
     parts.push(`nwr["name"~"${n}",i]["shop"]${around};`, `nwr["name"~"${n}",i]["amenity"]${around};`, `nwr["name"~"${n}",i]["office"]${around};`, `nwr["name"~"${n}",i]["craft"]${around};`, `nwr["name"~"${n}",i]["healthcare"]${around};`, `nwr["name"~"${n}",i]["leisure"]${around};`);
   }
-  return `[out:json][timeout:60];(${parts.join('')});out center tags 800;`;
+  return `[out:json][timeout:60];(${parts.join('')});out center meta 800;`;
 }
 
 // A blank lead with every field, so all sources produce the same shape.
@@ -233,8 +237,29 @@ function fromOSM(el, cat) {
     lat: el.lat ?? el.center?.lat,
     lon: el.lon ?? el.center?.lon,
     brand: !!(t.brand || t['brand:wikidata']),
+    updated: el.timestamp || '',
     sources: ['OSM'],
   });
+}
+
+// ---------- Closed businesses ----------
+let closedHidden = 0; // how many closed listings the last search hid
+function osmClosed(t) {
+  const yes = (v) => v && v !== 'no';
+  if (yes(t.disused) || yes(t.abandoned) || yes(t.closed) || yes(t['was:amenity']) || yes(t['disused:amenity']) || yes(t['disused:shop'])) return true;
+  if (/^(closed|off)$/i.test(t.opening_hours || '')) return true;
+  if (/\((permanently )?closed\)|\bclosed down\b|\bshut down\b/i.test(t.name || '')) return true;
+  const end = t.end_date || t['end_date:date'];
+  if (end && /^\d{4}/.test(end) && new Date(end) <= new Date()) return true;
+  return false;
+}
+// Only OpenStreetMap knows this place, and nobody has updated it for years: it may have closed.
+const STALE_YEARS = 4;
+function staleInfo(l) {
+  const src = l.sources || [];
+  if (!l.updated || src.some((s) => s !== 'OSM')) return null; // another live source confirmed it
+  const years = (Date.now() - new Date(l.updated)) / (365.25 * 24 * 3600 * 1000);
+  return years >= STALE_YEARS ? new Date(l.updated).getFullYear() : null;
 }
 
 const SOURCES = {
@@ -243,7 +268,9 @@ const SOURCES = {
     async search(cat, place, radius) {
       if (!cat.tags.length && !cat.nameSearch) return [];
       const data = await overpass(buildQuery(cat, place.lat, place.lon, radius));
-      return data.elements.filter((e) => e.tags && (e.tags.name || e.tags.brand)).map((e) => fromOSM(e, cat));
+      const open = data.elements.filter((e) => e.tags && (e.tags.name || e.tags.brand) && !osmClosed(e.tags));
+      closedHidden += data.elements.length - open.length - data.elements.filter((e) => !e.tags || !(e.tags.name || e.tags.brand)).length;
+      return open.map((e) => fromOSM(e, cat));
     },
   },
 
@@ -267,7 +294,7 @@ const SOURCES = {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error('Google: ' + (j.error?.message || r.status));
         for (const p of j.places || []) {
-          if (p.businessStatus && p.businessStatus !== 'OPERATIONAL') continue; // skip closed businesses
+          if (p.businessStatus === 'CLOSED_PERMANENTLY') { closedHidden++; continue; } // skip closed businesses
           const comp = (type) => (p.addressComponents || []).find((c) => c.types?.includes(type))?.longText || '';
           out.push(blankLead({
             id: 'g:' + p.id,
@@ -282,6 +309,7 @@ const SOURCES = {
             lat: p.location?.latitude, lon: p.location?.longitude,
             rating: p.rating ?? null, reviews: p.userRatingCount ?? null,
             mapsUrl: p.googleMapsUri || '',
+            tempClosed: p.businessStatus === 'CLOSED_TEMPORARILY',
             sources: ['Google'],
           }));
         }
@@ -375,6 +403,8 @@ function mergeLeads(lists) {
     if (same.rating == null && lead.rating != null) { same.rating = lead.rating; same.reviews = lead.reviews; }
     if (same.lat == null) { same.lat = lead.lat; same.lon = lead.lon; }
     same.brand = same.brand || lead.brand;
+    same.tempClosed = same.tempClosed || lead.tempClosed;
+    if (!same.updated && lead.updated) same.updated = lead.updated;
     for (const s of lead.sources) if (!same.sources.includes(s)) same.sources.push(s);
   }
   return merged;
@@ -403,6 +433,7 @@ async function search() {
     const place = await geocode(where);
     const parts = where.split(',').map((s) => s.trim());
     lastSearch = { what: cat.label, where, area: parts.length > 1 ? parts[0] : '', city: parts[parts.length - 1], ...place };
+    closedHidden = 0;
     const radius = +$('radius').value;
     const active = activeSources();
     status(`Searching ${active.map((k) => SOURCES[k].label).join(', ')} for ${cat.label} within ${radius / 1000} km…`);

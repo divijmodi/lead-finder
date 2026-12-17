@@ -428,7 +428,8 @@ function openEditInfo(id) {
       <option value="normal" ${lead.busy === 'normal' ? 'selected' : ''}>Normal</option>
       <option value="quiet" ${lead.busy === 'quiet' ? 'selected' : ''}>Quiet: few customers</option>
     </select>
-    <div class="modalActions"><span style="flex:1"></span><button class="ghost" data-close>Cancel</button><button class="primary" id="eiSave">Save</button></div>`);
+    <div class="modalActions"><button class="ghost danger" id="eiClosed">🚫 Mark as permanently closed</button><span style="flex:1"></span><button class="ghost" data-close>Cancel</button><button class="primary" id="eiSave">Save</button></div>`);
+  m.querySelector('#eiClosed').onclick = () => markClosed(id);
   m.querySelector('#eiSave').onclick = () => {
     const phone = m.querySelector('#eiPhone').value.trim();
     if (phone && phone.replace(/\D/g, '').length < 8) { toast('That phone number looks too short'); return; }
@@ -463,9 +464,9 @@ function openWhy(id) {
   if (!lead) return;
   const sc = score(lead);
   const rows = sc.factors.map(([pts, max, text]) => {
-    const pct = Math.round((pts / max) * 100);
-    const color = pct >= 70 ? '#16a34a' : pct >= 40 ? '#ea580c' : '#dc2626';
-    return `<div class="factor"><div class="fTop"><span>${esc(text)}</span><b>+${pts}<span class="muted"> / ${max}</span></b></div>
+    const pct = pts < 0 ? 100 : Math.round((pts / max) * 100);
+    const color = pts < 0 ? '#dc2626' : pct >= 70 ? '#16a34a' : pct >= 40 ? '#ea580c' : '#dc2626';
+    return `<div class="factor"><div class="fTop"><span>${esc(text)}</span><b>${pts >= 0 ? '+' : ''}${pts}<span class="muted"> ${pts >= 0 ? '/ ' + max : 'pts'}</span></b></div>
       <div class="fBar"><i style="width:${pct}%;background:${color}"></i></div></div>`;
   }).join('');
   const tip = sc.level === 'hot' ? 'Contact these first. Good chance they’ll be interested.'
@@ -1020,3 +1021,45 @@ renderLeads = function () {
 if (store.get('locOn', false) && navigator.permissions) {
   navigator.permissions.query({ name: 'geolocation' }).then((s) => { if (s.state === 'granted') startWatching(); }).catch(() => {});
 }
+
+// ---------- 12. Closed businesses ----------
+// Hidden closed listings are counted in the search message; you can also mark one closed yourself.
+function markClosed(id) {
+  const lead = leads[id] || results.find((r) => r.id === id);
+  if (!lead || !confirm(`Mark “${lead.name}” as permanently closed? It will be hidden from searches and visit plans.`)) return;
+  saveLead(lead);
+  const l = leads[id];
+  l.closed = true;
+  l.status = 'Lost';
+  l.notes = (l.notes ? l.notes + ' · ' : '') + `Closed (checked ${new Date().toLocaleDateString()})`;
+  l.history.push({ at: Date.now(), what: 'Marked closed' });
+  Object.assign(l, rescored(l));
+  // Remember closed places for this site so future searches hide them too.
+  const closedIds = store.get('closedIds', []);
+  if (!closedIds.includes(id)) store.set('closedIds', [...closedIds, id]);
+  persist();
+  closeModal();
+  $('view-leads').classList.contains('hidden') ? renderResults() : renderLeads();
+  toast(`${lead.name} marked as closed and hidden`, 'ok');
+}
+
+// Hide businesses you marked closed from search results.
+const baseFiltered = filteredResults;
+filteredResults = function () {
+  const closedIds = new Set(store.get('closedIds', []));
+  return baseFiltered().filter((l) => !closedIds.has(l.id) && !leads[l.id]?.closed);
+};
+
+// Add "N closed hidden" to the search message.
+const baseSearch2 = search;
+search = async function () {
+  await baseSearch2();
+  const mine = results.filter((l) => new Set(store.get('closedIds', [])).has(l.id)).length;
+  const total = closedHidden + mine;
+  if (total && results.length) {
+    $('status').insertAdjacentHTML('beforeend', `<div class="closedNote">🚫 Hid ${total} closed business${total > 1 ? 'es' : ''}${closedHidden ? ' (marked closed in the map data' + (mine ? ' or by you' : '') + ')' : ' (marked by you)'}.</div>`);
+  }
+  const doubtful = results.filter((l) => staleInfo(l) || l.tempClosed).length;
+  if (doubtful) $('status').insertAdjacentHTML('beforeend', `<div class="closedNote">⚠️ ${doubtful} may be closed (temporarily closed, or not updated for ${STALE_YEARS}+ years). Check them on Maps before visiting.</div>`);
+};
+$('go').onclick = search;

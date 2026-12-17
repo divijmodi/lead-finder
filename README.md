@@ -15,6 +15,7 @@ No sign-up and no server: everything runs in the browser.
 - 📞 **Add phone** on any lead: paste a number you found on Google Maps and WhatsApp works, all free
 - 💬 One-click **WhatsApp / call / email** with a personal pitch template (`{name}`, `{area}`, `{service}`…)
 - 🗺️ **Map view**: every lead as a pin coloured by buy chance, with WhatsApp and details in the popup
+- 🚫 **Closed-business check**: hides places marked closed (map data / Google), flags temporarily closed and long-unverified listings, and lets you mark a place closed
 - 📍 **Your current location**: “Near me” search, a live “you are here” dot on the map, and “Nearest to me” sorting while you’re out
 - 🚶 **Plan visits by area**: pick areas, get stops in the shortest order split into days, open each day in Google Maps, copy or print the plan, mark stops visited
 - 📋 Mini CRM: statuses, notes, follow-up reminders, pipeline counts

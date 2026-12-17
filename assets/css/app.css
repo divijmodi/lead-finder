@@ -137,3 +137,4 @@ button.addInfo:hover { border-color:var(--brand); color:var(--brand); }
 .locBtn:hover { background:#f3f4f6; }
 #lNear.on { background:#2563eb; color:#fff; border-color:#2563eb; }
 .distMe { font-size:11px; font-weight:700; color:#2563eb; }
+.closedNote { margin-top:4px; font-size:12px; color:#92400e; }
